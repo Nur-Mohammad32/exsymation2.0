@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { START_SEMESTERS } from "../services/committeeEligibility.js";
+
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ObjectId");
 
 const externalSchema = z.object({
@@ -16,11 +18,26 @@ const committeeCreateSchema = z.object({
   tabulator2: objectId.optional(),
   external: externalSchema.optional(),
   session: objectId,
-  semester: z.number().int().min(1).max(10),
+  // First semester of a fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
+  semester: z.number().int().refine((value) => START_SEMESTERS.includes(value), {
+    message: "Select a semester term: 1 & 2, 3 & 4, 5 & 6, 7 & 8, or 9 & 10",
+  }),
   start: z.string().datetime(),
   end: z.string().datetime(),
   status: z.enum(["active", "inactive"]).optional(),
 });
+
+const committeeUpdateSchema = committeeCreateSchema
+  .partial()
+  .extend({
+    // Explicit null clears an optional slot/external member on update.
+    tabulator1: objectId.nullable().optional(),
+    tabulator2: objectId.nullable().optional(),
+    external: externalSchema.nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one field is required",
+  });
 
 const chairmanChangeSchema = z.object({
   newTeacherId: objectId,
@@ -42,4 +59,11 @@ const teachersBulkSchema = z.object({
 // Single object OR { teachers: [...] } — supports one or many in one route.
 const teachersCreateUnion = z.union([teacherCreateSchema, teachersBulkSchema]);
 
-export { committeeCreateSchema, chairmanChangeSchema, teacherCreateSchema, teachersBulkSchema, teachersCreateUnion };
+export {
+  committeeCreateSchema,
+  committeeUpdateSchema,
+  chairmanChangeSchema,
+  teacherCreateSchema,
+  teachersBulkSchema,
+  teachersCreateUnion,
+};

@@ -59,8 +59,8 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
-  const changePassword = useCallback(async (currentPassword, newPassword) => {
-    await api.post("/api/auth/change-password", { currentPassword, newPassword });
+  const changePassword = useCallback(async (email, currentPassword, newPassword) => {
+    await api.post("/api/auth/change-password", { email, currentPassword, newPassword });
     // Backend revokes all sessions on password change — re-login is required.
     clearAccessToken();
     setUser(null);

@@ -84,14 +84,18 @@ jobs:
           AZURE_HOST: ${{ secrets.AZURE_HOST }}
           AZURE_USER: ${{ secrets.AZURE_USER }}
         run: |
-          ssh -i ~/.ssh/azure_deploy \
-            "$AZURE_USER@$AZURE_HOST" \
-            'set -eu
-             cd /home/dans/exsymation/exsymation2.0
-             git fetch origin release
-             git reset --hard origin/release
-             docker compose up -d --build
-             docker compose ps -a'
+          ssh -o BatchMode=yes -o ConnectTimeout=15 \
+              -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+              -i ~/.ssh/azure_deploy \
+              "$AZURE_USER@$AZURE_HOST" \
+              'set -Eeuo pipefail
+               cd /home/dans/exsymation/exsymation2.0
+               git fetch origin release
+               git reset --hard origin/release
+               COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose build --parallel 1
+               COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d --no-build --wait --wait-timeout 180
+               docker compose ps -a
+               echo "DEPLOY_OK"'
 
       - name: Clean up SSH key
         if: always()

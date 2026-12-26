@@ -1,6 +1,12 @@
 # Alpine for smaller production image.
+# Base image bundles npm 10.x with cross-spawn 7.0.6 (CVE-2026-137199).
+# Pin a patched npm release (no vulnerable cross-spawn) in both stages.
+ARG NPM_VERSION=12.2.3
+
 # Stage 1: resolve + install prod-only deps from the committed lockfile.
 FROM node:22-alpine AS deps
+ARG NPM_VERSION
+RUN npm install -g --no-audit --no-fund npm@${NPM_VERSION}
 
 WORKDIR /app
 
@@ -9,6 +15,8 @@ RUN npm ci --omit=dev
 
 # Stage 2: lean runtime — prod deps + source only, non-root.
 FROM node:22-alpine AS runner
+ARG NPM_VERSION
+RUN npm install -g --no-audit --no-fund npm@${NPM_VERSION}
 
 WORKDIR /app
 ENV NODE_ENV=production

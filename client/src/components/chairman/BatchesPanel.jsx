@@ -14,6 +14,7 @@ import {
   serverError,
   statusTone,
 } from "./ui.jsx";
+import { termLabel } from "./semesterTerms.js";
 
 function personName(person) {
   return person?.name || "—";
@@ -303,7 +304,7 @@ export default function BatchesPanel() {
                       <Card key={committee._id}>
                         <div className="mb-2 flex items-start justify-between gap-3">
                           <div>
-                            <p className="text-sm font-semibold">Semester {committee.semester}</p>
+                            <p className="text-sm font-semibold">{termLabel(committee.semester)}</p>
                             <p className="text-xs text-[#8f8f9a]">
                               {formatDate(committee.start)} – {formatDate(committee.end)}
                             </p>

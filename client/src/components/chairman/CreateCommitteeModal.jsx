@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import api from "../../api/client.js";
-
-const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+import { START_SEMESTERS, overlappingTermStarts, startOfTerm } from "./semesterTerms.js";
 
 const ROLES = [
   { key: "chairman", label: "Committee chairman" },
@@ -24,8 +23,8 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
   const [batches, setBatches] = useState([]);
   const [committees, setCommittees] = useState([]);
   const [eligible, setEligible] = useState([]);
-  const [unavailable, setUnavailable] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [eligibleLoading, setEligibleLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [batchId, setBatchId] = useState("");
   const [semester, setSemester] = useState("1");
@@ -41,20 +40,17 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
       setLoading(true);
       setLoadError("");
       try {
-        const [batchRes, committeeRes, teacherRes] = await Promise.all([
+        const [batchRes, committeeRes] = await Promise.all([
           api.get("/api/chairman/batches"),
           api.get("/api/chairman/committees"),
-          api.get("/api/chairman/committees/eligible-teachers"),
         ]);
         if (cancelled) return;
         const list = batchRes.data?.batches || [];
         setBatches(list);
         setCommittees(committeeRes.data?.committees || []);
-        setEligible(teacherRes.data?.eligible || []);
-        setUnavailable(teacherRes.data?.unavailable || []);
         if (list.length > 0) {
           setBatchId(list[0].id);
-          setSemester(String(list[0].current_semester || 1));
+          setSemester(String(startOfTerm(list[0].current_semester || 1) ?? 1));
         }
       } catch {
         if (!cancelled) setLoadError("Could not load the form data. Please try again.");
@@ -66,6 +62,30 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
       cancelled = true;
     };
   }, []);
+
+  // Eligibility depends on the selected batch: a teacher can chair a batch only once.
+  useEffect(() => {
+    if (!batchId) {
+      setEligible([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setEligibleLoading(true);
+    api
+      .get("/api/chairman/committees/eligible-teachers", { params: { session: batchId } })
+      .then(({ data }) => {
+        if (!cancelled) setEligible(data?.eligible || []);
+      })
+      .catch(() => {
+        if (!cancelled) setEligible([]);
+      })
+      .finally(() => {
+        if (!cancelled) setEligibleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [batchId]);
 
   useEffect(() => {
     function onKeyDown(event) {
@@ -85,35 +105,37 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
     [batches, batchId]
   );
 
-  const identifier = batch ? `${batch.batch} · Semester ${semester}` : "Select a batch";
+  const identifier = batch
+    ? `${batch.batch} · Semesters ${semester} & ${Number(semester) + 1}`
+    : "Select a batch";
 
-  const teacherOptions = useMemo(() => {
-    const options = [
-      ...eligible.map((teacher) => ({ ...teacher, unavailable: false })),
-      ...unavailable.map((teacher) => ({ ...teacher, unavailable: true })),
-    ];
-    return options.sort((a, b) => a.name.localeCompare(b.name));
-  }, [eligible, unavailable]);
+  const teacherOptions = useMemo(
+    () => [...eligible].sort((a, b) => a.name.localeCompare(b.name)),
+    [eligible]
+  );
 
   function optionsFor(roleKey) {
     return teacherOptions.map((teacher) => {
       const takenElsewhere = ROLES.some(
         (role) => role.key !== roleKey && roles[role.key] && roles[role.key] === teacher.id
       );
-      const disabled = teacher.unavailable || takenElsewhere;
-      const label = teacher.unavailable
-        ? `${teacher.name} — unavailable (${teacher.committee?.identifier || "in a committee"})`
-        : takenElsewhere
+      return {
+        value: teacher.id,
+        label: takenElsewhere
           ? `${teacher.name} — already selected for another role`
-          : teacher.name;
-      return { value: teacher.id, label, disabled };
+          : teacher.name,
+        disabled: takenElsewhere,
+      };
     });
   }
 
   function onBatchChange(value) {
     setBatchId(value);
+    setRoles({ chairman: "", member1: "", member2: "" });
     const selected = batches.find((item) => item.id === value);
-    if (selected) setSemester(String(selected.current_semester || 1));
+    if (selected) {
+      setSemester(String(startOfTerm(selected.current_semester || 1) ?? 1));
+    }
   }
 
   const selectedIds = ROLES.map((role) => roles[role.key]).filter(Boolean);
@@ -130,7 +152,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
       committees.find(
         (committee) =>
           committee.sessionId === batchId &&
-          committee.semester === Number(semester) &&
+          overlappingTermStarts(Number(semester)).includes(Number(committee.semester)) &&
           committee.status === "active" &&
           new Date(committee.start) <= new Date(effectiveEnd) &&
           new Date(committee.end) >= new Date(startIso)
@@ -139,7 +161,15 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
   }, [committees, batchId, semester, startIso, effectiveEnd]);
 
   const canSubmit =
-    !loading && !submitting && !!batchId && !!startIso && allAssigned && distinct && datesValid && !overlapping;
+    !loading &&
+    !eligibleLoading &&
+    !submitting &&
+    !!batchId &&
+    !!startIso &&
+    allAssigned &&
+    distinct &&
+    datesValid &&
+    !overlapping;
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -189,7 +219,8 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
                 Create examination committee
               </h2>
               <p className="mt-1 text-sm text-[#b9b9c2]">
-                One chairman, two members, and no teacher who is already serving a committee.
+                Choose an eligible chairman, two members, and a two-semester term (1 &amp; 2,
+                3 &amp; 4, 5 &amp; 6, …) for the batch.
               </p>
             </div>
             <button
@@ -214,8 +245,8 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
             <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">Committee identifier</p>
             <p className="mt-1 font-semibold">{loading ? "Loading…" : identifier}</p>
             <p className="mt-1 text-xs text-[#8f8f9b]">
-              The committee record stores no separate name, so the identifier is derived from the
-              batch and semester.
+              The committee is tied to this batch for one fixed two-semester term. Only teachers
+              eligible for this batch appear in the dropdowns.
             </p>
           </div>
 
@@ -241,7 +272,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
             </div>
             <div>
               <label htmlFor="cc-semester" className="mb-2 block text-sm font-semibold">
-                Academic semester
+                Semester term
               </label>
               <select
                 id="cc-semester"
@@ -250,9 +281,9 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
                 disabled={loading || submitting}
                 className={inputClass}
               >
-                {SEMESTERS.map((value) => (
+                {START_SEMESTERS.map((value) => (
                   <option key={value} value={value}>
-                    Semester {value}
+                    Semester {value} &amp; {value + 1}
                   </option>
                 ))}
               </select>
@@ -300,7 +331,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
                   onChange={(event) =>
                     setRoles((current) => ({ ...current, [role.key]: event.target.value }))
                   }
-                  disabled={loading || submitting}
+                  disabled={loading || eligibleLoading || submitting}
                   className={inputClass}
                 >
                   <option value="">Select a teacher</option>
@@ -326,10 +357,18 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
             </p>
           ) : null}
 
+          {!eligibleLoading && batchId && eligible.length === 0 ? (
+            <p className="text-sm text-[#ffd9dc]">
+              No eligible chairman remains for {batch?.batch}. Every active teacher has already
+              chaired a committee for this batch.
+            </p>
+          ) : null}
+
           {overlapping ? (
             <p className="text-sm text-[#ffd9dc]">
-              An active committee already covers {batch?.batch} · Semester {semester} for these
-              dates. Choose a different semester or date range.
+              An active committee already covers {batch?.batch} · Semesters {semester} &amp;{" "}
+              {Number(semester) + 1} for these dates. Choose a different semester term or date
+              range.
             </p>
           ) : null}
 

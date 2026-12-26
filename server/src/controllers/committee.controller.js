@@ -4,8 +4,15 @@ import ExamCommittee from "../models/examCommittee.model.js";
 import Teacher from "../models/teacher.model.js";
 import Session from "../models/session.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
+import {
+  MAX_SEMESTER,
+  assertEligibleChairman,
+  assertTwoSemesterTerm,
+  listEligibleChairmen as getChairmenForBatch,
+  termStart,
+} from "../services/committeeEligibility.js";
 import { writeAudit } from "../utils/audit.js";
-import { endOfDayInTZ, startOfDayInTZ } from "../utils/timezone.js";
+import { startOfDayInTZ } from "../utils/timezone.js";
 
 async function ensureActiveTeachers(ids) {
   const unique = [...new Set(ids.map(String))];
@@ -61,22 +68,10 @@ async function createCommittee(req, res, next) {
       return next(err);
     }
 
-    // No overlapping active committee for the same session + semester.
-    // End is inclusive of the whole last day in APP_TIMEZONE.
-    const overlap = await ExamCommittee.findOne({
-      session: new mongoose.Types.ObjectId(session),
-      semester,
-      status: "active",
-      start: { $lte: endOfDayInTZ(endDate) },
-      end: { $gte: startDate },
-    })
-      .select("_id")
-      .lean();
-    if (overlap) {
-      const err = new Error("Overlapping active committee for this session and semester");
-      err.status = 409;
-      return next(err);
-    }
+    // The chairman is manually chosen and may chair this batch only once.
+    await assertEligibleChairman(chairman, session);
+    // A committee covers one fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
+    await assertTwoSemesterTerm(session, semester, startDate, endDate);
 
     const doc = await ExamCommittee.create({
       chairman,
@@ -106,6 +101,16 @@ async function createCommittee(req, res, next) {
       err.status = 409;
       err.message = "Duplicate key";
     }
+    return next(err);
+  }
+}
+
+// GET /api/committees/eligible-chairmen?session=<batchId> — teachers eligible to chair this batch.
+async function listEligibleChairmen(req, res, next) {
+  try {
+    const result = await getChairmenForBatch(req.query.session);
+    return res.json(result);
+  } catch (err) {
     return next(err);
   }
 }
@@ -143,12 +148,13 @@ async function listCommittees(req, res, next) {
 
     if (req.query.semester !== undefined) {
       const semester = Number(req.query.semester);
-      if (!Number.isInteger(semester) || semester < 1 || semester > 10) {
+      if (!Number.isInteger(semester) || semester < 1 || semester > MAX_SEMESTER) {
         const err = new Error("Invalid semester");
         err.status = 400;
         return next(err);
       }
-      filter.semester = semester;
+      const start = termStart(semester);
+      filter.semester = start !== null ? { $in: [start, start + 1] } : semester;
     }
 
     if (isChairman && (req.query.status === "active" || req.query.status === "inactive")) {
@@ -342,22 +348,9 @@ async function updateCommittee(req, res, next) {
       return next(err);
     }
 
+    await assertEligibleChairman(chairman, session, doc._id);
     if (status === "active") {
-      const overlap = await ExamCommittee.findOne({
-        _id: { $ne: doc._id },
-        session: new mongoose.Types.ObjectId(session),
-        semester,
-        status: "active",
-        start: { $lte: endOfDayInTZ(endDate) },
-        end: { $gte: startDate },
-      })
-        .select("_id")
-        .lean();
-      if (overlap) {
-        const err = new Error("Overlapping active committee for this session and semester");
-        err.status = 409;
-        return next(err);
-      }
+      await assertTwoSemesterTerm(session, semester, startDate, endDate, doc._id);
     }
 
     doc.chairman = chairman;
@@ -440,6 +433,7 @@ async function deactivateCommittee(req, res, next) {
 export {
   createCommittee,
   listCommittees,
+  listEligibleChairmen,
   getCommittee,
   updateCommittee,
   deactivateCommittee,

@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createCommittee,
   listCommittees,
+  listEligibleChairmen,
   getCommittee,
   updateCommittee,
   deactivateCommittee,
@@ -22,6 +23,7 @@ router.use(protectTeacher, requirePasswordChanged);
 
 // POST /exam-committee — chairman only, verified against DB (token may be stale).
 router.post("/", requireChairmanStrict, validate(committeeCreateSchema), createCommittee);
+router.get("/eligible-chairmen", requireChairmanStrict, listEligibleChairmen);
 router.get("/", listCommittees);
 router.get("/:id", getCommittee);
 

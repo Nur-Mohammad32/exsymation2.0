@@ -7,6 +7,7 @@ import ExamCommittee from "../models/examCommittee.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
 import Routine from "../models/routine.model.js";
 import SemesterCourse from "../models/semesterCourse.model.js";
+import { termOfSemester } from "../services/committeeEligibility.js";
 import { getRoles } from "../services/roles.service.js";
 import { startOfDayInTZ } from "../utils/timezone.js";
 
@@ -275,7 +276,8 @@ async function listBatches(req, res, next) {
     for (const committee of activeCommittees) {
       const key = String(committee.session);
       if (!activeBySession.has(key)) activeBySession.set(key, []);
-      activeBySession.get(key).push(committee.semester);
+      const term = termOfSemester(committee.semester);
+      activeBySession.get(key).push(...(term || [committee.semester]));
     }
 
     return res.json({

@@ -5,8 +5,16 @@ import Routine from "../models/routine.model.js";
 import Session from "../models/session.model.js";
 import Teacher from "../models/teacher.model.js";
 import TeacherCommitteeClaim from "../models/teacherCommitteeClaim.model.js";
+import {
+  MAX_SEMESTER,
+  assertEligibleChairman,
+  assertTwoSemesterTerm,
+  listEligibleChairmen as getChairmenForBatch,
+  termOfSemester,
+  termStart,
+} from "../services/committeeEligibility.js";
 import { writeAudit } from "../utils/audit.js";
-import { appTimeZone, endOfDayInTZ, startOfDayInTZ } from "../utils/timezone.js";
+import { appTimeZone, startOfDayInTZ } from "../utils/timezone.js";
 
 const COMMITTEE_SLOTS = [
   ["chairman", "Committee chairman"],
@@ -55,9 +63,15 @@ function committeeState(committee, now, startOfToday) {
   return "running";
 }
 
+function termLabel(semester) {
+  const term = termOfSemester(semester);
+  return term ? `Semesters ${term[0]} & ${term[1]}` : `Semester ${semester}`;
+}
+
 function shapeCommittee(committee, now, startOfToday) {
   const batch = committee.session?.batch || null;
   const academicSession = committee.session?.session || null;
+  const term = termOfSemester(committee.semester);
   const members = COMMITTEE_SLOTS.map(([slot, role]) => {
     const person = personOf(committee[slot]);
     return person ? { ...person, role } : null;
@@ -65,11 +79,13 @@ function shapeCommittee(committee, now, startOfToday) {
 
   return {
     id: String(committee._id),
-    identifier: `${batch || "Batch"} · Semester ${committee.semester}`,
+    identifier: `${batch || "Batch"} · ${termLabel(committee.semester)}`,
     academicSession,
     batch,
     sessionId: committee.session?._id ? String(committee.session._id) : String(committee.session),
     semester: committee.semester,
+    semesterEnd: term ? term[1] : null,
+    semesterLabel: termLabel(committee.semester),
     start: committee.start,
     end: committee.end,
     status: committee.status,
@@ -120,7 +136,7 @@ function reservedSlots(committees) {
         name: person.name || "Unknown teacher",
         committee: {
           id: String(committee._id),
-          identifier: `${committee.session?.batch || "Batch"} · Semester ${committee.semester}`,
+          identifier: `${committee.session?.batch || "Batch"} · ${termLabel(committee.semester)}`,
           state: committeeState(committee, new Date(), startOfDayInTZ(new Date())),
         },
       });
@@ -157,12 +173,13 @@ async function listChairmanCommittees(req, res, next) {
     }
     if (req.query.semester !== undefined) {
       const semester = Number(req.query.semester);
-      if (!Number.isInteger(semester) || semester < 1 || semester > 10) {
+      if (!Number.isInteger(semester) || semester < 1 || semester > MAX_SEMESTER) {
         const err = new Error("Invalid semester");
         err.status = 400;
         return next(err);
       }
-      filter.semester = semester;
+      const start = termStart(semester);
+      filter.semester = start !== null ? { $in: [start, start + 1] } : semester;
     }
 
     const rows = await ExamCommittee.find(filter)
@@ -195,10 +212,13 @@ async function listChairmanCommittees(req, res, next) {
         : "";
 
     const committees = all
-      .map((committee) => ({
-        ...committee,
-        upcomingExamCount: examCounts.get(`${committee.sessionId}:${committee.semester}`) || 0,
-      }))
+      .map((committee) => {
+        const start = termStart(committee.semester) ?? committee.semester;
+        const upcomingExamCount =
+          (examCounts.get(`${committee.sessionId}:${start}`) || 0) +
+          (examCounts.get(`${committee.sessionId}:${start + 1}`) || 0);
+        return { ...committee, upcomingExamCount };
+      })
       .filter((committee) => (state ? committee.state === state : true))
       .filter((committee) => matchesQuery(committee, needle));
 
@@ -230,9 +250,10 @@ async function getChairmanCommittee(req, res, next) {
     if (!committee) return next(notFound("Committee not found"));
 
     const sessionId = committee.session?._id || committee.session;
+    const start = termStart(committee.semester) ?? committee.semester;
     const exams = await Routine.find({
       session: sessionId,
-      semester: committee.semester,
+      semester: { $in: [start, start + 1] },
       date: { $gte: startOfToday },
     })
       .sort({ date: 1, time: 1 })
@@ -264,6 +285,10 @@ async function listEligibleTeachers(req, res, next) {
       .lean();
 
     const reserved = reservedSlots(open);
+    const batchChairmen =
+      req.query.session !== undefined
+        ? new Set((await getChairmenForBatch(req.query.session)).unavailable.map((t) => t.id))
+        : new Set();
     const teachers = await Teacher.find({ status: "active" }).sort({ name: 1 }).select("name").lean();
 
     const eligible = [];
@@ -271,7 +296,14 @@ async function listEligibleTeachers(req, res, next) {
     for (const teacher of teachers) {
       const id = String(teacher._id);
       const conflict = reserved.get(id);
-      if (conflict) {
+      if (batchChairmen.has(id)) {
+        unavailable.push({
+          id,
+          name: teacher.name,
+          reason: "Already served as Exam Committee Chairman for this batch",
+          committee: conflict?.committee || null,
+        });
+      } else if (conflict) {
         unavailable.push({
           id,
           name: teacher.name,
@@ -360,20 +392,10 @@ async function createChairmanCommittee(req, res, next) {
       }
     }
 
-    const overlap = await ExamCommittee.findOne({
-      session: new mongoose.Types.ObjectId(session),
-      semester,
-      status: "active",
-      start: { $lte: endOfDayInTZ(endDate) },
-      end: { $gte: startDate },
-    })
-      .select("_id")
-      .lean();
-    if (overlap) {
-      const err = new Error("Overlapping active committee for this batch and semester");
-      err.status = 409;
-      return next(err);
-    }
+    // The chairman is manually chosen and may chair this batch only once.
+    await assertEligibleChairman(chairman, session);
+    // A committee covers one fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
+    await assertTwoSemesterTerm(session, semester, startDate, endDate);
 
     // Database-level lock: the unique index on the claim collection rejects a
     // second concurrent request that reserves the same teacher.

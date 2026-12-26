@@ -4,8 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 
 export default function ChangePassword() {
-  const { changePassword, mustChangePassword } = useAuth();
+  const { user, changePassword, logout, mustChangePassword } = useAuth();
   const navigate = useNavigate();
+  const [email, setEmail] = useState(user?.email || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
@@ -14,6 +15,10 @@ export default function ChangePassword() {
   async function onSubmit(e) {
     e.preventDefault();
     setError("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Enter your account email.");
+      return;
+    }
     if (newPassword.length < 8) {
       setError("New password must be at least 8 characters.");
       return;
@@ -21,10 +26,14 @@ export default function ChangePassword() {
     setBusy(true);
     try {
       // Backend revokes all sessions here — you will sign in again.
-      await changePassword(currentPassword, newPassword);
+      await changePassword(email.trim(), currentPassword, newPassword);
       navigate("/login", { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || "Password change failed");
+      const details = err.response?.data?.details?.fieldErrors;
+      const firstDetail =
+        (details && (details.email?.[0] || details.currentPassword?.[0] || details.newPassword?.[0])) ||
+        null;
+      setError(firstDetail || err.response?.data?.error || "Password change failed");
     } finally {
       setBusy(false);
     }
@@ -40,6 +49,18 @@ export default function ChangePassword() {
             : "Choose a new password (min 8 characters)."}
         </p>
         <form onSubmit={onSubmit} noValidate>
+          <label className="mb-2 block text-sm font-semibold" htmlFor="email">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] text-[#f2f2f4] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+          />
           <label className="mb-2 block text-sm font-semibold" htmlFor="current">
             Current password
           </label>
@@ -77,6 +98,13 @@ export default function ChangePassword() {
             {busy ? "Saving…" : "Save new password"}
           </button>
         </form>
+        <button
+          type="button"
+          onClick={logout}
+          className="mt-3 w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold text-[#f2f2f4]"
+        >
+          Logout
+        </button>
         {!mustChangePassword && (
           <p className="mt-6 text-center text-sm">
             <Link className="underline" to="/">

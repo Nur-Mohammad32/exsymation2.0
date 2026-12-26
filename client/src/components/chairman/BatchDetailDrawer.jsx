@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
+import { startOfTerm, termLabel } from "./semesterTerms.js";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -147,7 +148,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
   const activeCommittee = (data.committees || []).find(
     (committee) =>
       committee.status === "active" &&
-      Number(committee.semester) === Number(batchData.current_semester)
+      startOfTerm(committee.semester) === startOfTerm(batchData.current_semester)
   );
 
   return (
@@ -314,7 +315,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
                   hint={
                     activeCommittee
                       ? `Formed ${formatDate(activeCommittee.start)}`
-                      : `No active committee for Semester ${batchData.current_semester}`
+                      : `No active committee for ${termLabel(batchData.current_semester)}`
                   }
                 />
               </div>

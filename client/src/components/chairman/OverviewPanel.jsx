@@ -9,6 +9,7 @@ import {
   serverError,
   statusTone,
 } from "./ui.jsx";
+import { termLabel } from "./semesterTerms.js";
 
 function StatCard({ label, value, hint, onClick }) {
   return (
@@ -115,7 +116,7 @@ export default function OverviewPanel({ onNavigate }) {
                 >
                   <p className="text-sm font-semibold">
                     {committee.session?.session || "Session"} ·{" "}
-                    {committee.session?.batch || "Batch"} · Semester {committee.semester}
+                    {committee.session?.batch || "Batch"} · {termLabel(committee.semester)}
                   </p>
                   <p className="text-sm text-[#b9b9c2]">
                     Chairman: {committee.chairman?.name || "—"}

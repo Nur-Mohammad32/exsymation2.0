@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
+import { termLabel } from "./semesterTerms.js";
 
 const STATE_LABELS = {
   running: "Running",
@@ -157,7 +158,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StateBadge state={data.state} />
                 <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
-                  Semester {data.semester}
+                  {termLabel(data.semester)}
                 </span>
               </div>
             </div>
@@ -195,7 +196,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
                 <DetailRow label="Committee identifier" value={data.identifier} />
                 <DetailRow label="Associated batch" value={data.batch || "—"} />
                 <DetailRow label="Academic session" value={data.academicSession || "—"} />
-                <DetailRow label="Academic term" value={`Semester ${data.semester}`} />
+                <DetailRow label="Academic term" value={termLabel(data.semester)} />
                 <DetailRow label="Formation date" value={formatDate(data.start)} />
                 <DetailRow label="End date" value={formatDate(data.end)} />
                 <DetailRow label="Committee status" value={data.status === "active" ? "Active" : "Inactive"} />
@@ -244,7 +245,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
 
             <Section
               title="Upcoming examinations"
-              subtitle="Examination routines recorded for this batch and semester, nearest first."
+              subtitle="Examination routines recorded for this batch and semester term, nearest first."
             >
               {exams.length === 0 ? (
                 <p className="text-sm text-[#b9b9c2]">

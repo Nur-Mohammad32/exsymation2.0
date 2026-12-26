@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
-import { useAuth } from "../../auth/AuthContext.jsx";
 import {
   Badge,
   DetailRow,
@@ -19,6 +18,7 @@ import {
   statusTone,
   toDateInput,
 } from "./ui.jsx";
+import { START_SEMESTERS, startOfTerm, termLabel } from "./semesterTerms.js";
 
 function teacherName(value) {
   if (!value) return "—";
@@ -39,7 +39,6 @@ function plusDaysInput(days) {
 }
 
 export default function CommitteesPanel() {
-  const { user } = useAuth();
   const [committees, setCommittees] = useState([]);
   const [batches, setBatches] = useState([]);
   const [teachers, setTeachers] = useState([]);
@@ -167,10 +166,10 @@ export default function CommitteesPanel() {
             onChange={(event) => updateFilter("semester", event.target.value)}
             className={inputClass}
           >
-            <option value="">All semesters</option>
-            {Array.from({ length: 10 }, (_, index) => index + 1).map((semester) => (
+            <option value="">All semester terms</option>
+            {START_SEMESTERS.map((semester) => (
               <option key={semester} value={semester}>
-                Semester {semester}
+                Semester {semester} &amp; {semester + 1}
               </option>
             ))}
           </select>
@@ -223,7 +222,7 @@ export default function CommitteesPanel() {
                       {committee.session?.session || "Session"} ·{" "}
                       {committee.session?.batch || "Batch"}
                     </button>
-                    <p className="text-xs text-[#8f8f9a]">Semester {committee.semester}</p>
+                    <p className="text-xs text-[#8f8f9a]">{termLabel(committee.semester)}</p>
                   </td>
                   <td className="px-5 py-3 text-[#b9b9c2]">{teacherName(committee.chairman)}</td>
                   <td className="px-5 py-3 text-[#b9b9c2]">
@@ -295,8 +294,6 @@ export default function CommitteesPanel() {
           committee={form.committee}
           batches={batches}
           teachers={teachers}
-          currentUserId={user?.id || ""}
-          currentUserName={user?.name || "Current chairman"}
           onClose={() => setForm(null)}
           onSaved={afterSave}
         />
@@ -307,7 +304,7 @@ export default function CommitteesPanel() {
           title="Deactivate committee?"
           subtitle={`${pendingDeactivate.session?.session || "Session"} · ${
             pendingDeactivate.session?.batch || "Batch"
-          } · Semester ${pendingDeactivate.semester}`}
+          } · {termLabel(pendingDeactivate.semester)}`}
           onClose={() => setPendingDeactivate(null)}
         >
           <p className="mb-5 text-[15px] text-[#b9b9c2]">
@@ -344,7 +341,7 @@ function CommitteeDetail({ committee, onClose, onEdit, onDeactivate }) {
       title={`${committee.session?.session || "Session"} · ${
         committee.session?.batch || "Batch"
       }`}
-      subtitle={`Semester ${committee.semester}`}
+      subtitle={termLabel(committee.semester)}
       onClose={onClose}
     >
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -366,7 +363,7 @@ function CommitteeDetail({ committee, onClose, onEdit, onDeactivate }) {
       <Section title="Committee">
         <DetailRow label="Session" value={committee.session?.session} />
         <DetailRow label="Batch" value={committee.session?.batch} />
-        <DetailRow label="Semester" value={committee.semester} />
+        <DetailRow label="Semester term" value={termLabel(committee.semester)} />
         <DetailRow label="Start" value={formatDate(committee.start)} />
         <DetailRow label="End" value={formatDate(committee.end)} />
         <DetailRow label="Status" value={committee.status} />
@@ -396,24 +393,20 @@ function CommitteeForm({
   committee,
   batches,
   teachers,
-  currentUserId,
-  currentUserName,
   onClose,
   onSaved,
 }) {
   const isEdit = mode === "edit";
-  const chairman = isEdit
-    ? teacherId(committee.chairman) || currentUserId
-    : currentUserId;
-  const chairmanName = isEdit
-    ? teacherName(committee.chairman) || currentUserName
-    : currentUserName;
+  const initialChairman = isEdit ? teacherId(committee.chairman) : "";
 
   const [session, setSession] = useState(
     isEdit ? teacherId(committee.session) : ""
   );
+  const [chairman, setChairman] = useState(initialChairman);
+  const [eligibleChairmen, setEligibleChairmen] = useState([]);
+  const [chairmenLoading, setChairmenLoading] = useState(false);
   const [semester, setSemester] = useState(
-    isEdit ? committee.semester : 1
+    isEdit ? (startOfTerm(committee.semester) ?? 1) : 1
   );
   const [start, setStart] = useState(
     isEdit ? toDateInput(committee.start) : todayInput()
@@ -446,6 +439,48 @@ function CommitteeForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!session) {
+      setEligibleChairmen([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setChairmenLoading(true);
+    api
+      .get("/api/committees/eligible-chairmen", { params: { session } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const list = data?.eligible || [];
+        setEligibleChairmen(list);
+        setChairman((current) => {
+          if (isEdit && current && current === initialChairman) return current;
+          return list.some((teacher) => teacher.id === current) ? current : "";
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setEligibleChairmen([]);
+      })
+      .finally(() => {
+        if (!cancelled) setChairmenLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, isEdit, initialChairman]);
+
+  const chairmanOptions = eligibleChairmen.map((teacher) => ({
+    id: teacher.id,
+    label: `${teacher.name} — ${teacher.email}`,
+    disabled: false,
+  }));
+  if (isEdit && chairman && !eligibleChairmen.some((teacher) => teacher.id === chairman)) {
+    chairmanOptions.unshift({
+      id: chairman,
+      label: `${teacherName(teachers.find((t) => t.id === chairman))} — already chaired this batch`,
+      disabled: true,
+    });
+  }
+
   const candidates = teachers.filter((teacher) => teacher.id !== chairman);
 
   function optionsFor(excludeIds) {
@@ -454,8 +489,16 @@ function CommitteeForm({
 
   function validate() {
     if (!session) return "Select a session/batch.";
-    if (!Number.isInteger(Number(semester)) || Number(semester) < 1) {
-      return "Select a valid semester.";
+    if (chairmenLoading) return "Loading eligible chairmen…";
+    if (!chairman) return "Select an eligible Exam Committee Chairman.";
+    if (
+      !eligibleChairmen.some((teacher) => teacher.id === chairman) &&
+      !(isEdit && chairman === initialChairman)
+    ) {
+      return "The selected teacher is not eligible to chair a committee for this batch.";
+    }
+    if (!START_SEMESTERS.includes(Number(semester))) {
+      return "Select a semester term: 1 & 2, 3 & 4, 5 & 6, 7 & 8, or 9 & 10.";
     }
     if (!start || !end) return "Select the committee start and end dates.";
     if (start > end) return "End date cannot be before the start date.";
@@ -535,11 +578,38 @@ function CommitteeForm({
       onClose={onClose}
     >
       <form onSubmit={onSubmit} noValidate>
-        <div className="mb-4 rounded-xl border border-[#3f5a7a] bg-[#26313e] px-4 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#c5dcff]">
-            Committee chairman
+        <div className="mb-4">
+          <label className={labelClass} htmlFor="cm-chairman">
+            Exam Committee Chairman
+          </label>
+          <select
+            id="cm-chairman"
+            value={chairman}
+            onChange={(event) => setChairman(event.target.value)}
+            className={inputClass}
+            required
+            disabled={chairmenLoading}
+          >
+            <option value="">
+              {chairmenLoading ? "Loading eligible teachers…" : "Select an eligible teacher…"}
+            </option>
+            {chairmanOptions.map((option) => (
+              <option key={option.id} value={option.id} disabled={option.disabled}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-2 text-xs text-[#8f8f9a]">
+            Only eligible teachers are listed. A teacher can chair a committee only once per
+            batch, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
+            {Number(semester) + 1}).
           </p>
-          <p className="text-sm font-semibold">{chairmanName}</p>
+          {!chairmenLoading && session && eligibleChairmen.length === 0 && (
+            <p className="mt-2 text-sm text-[#ffd9dc]">
+              No eligible chairman remains for this batch. Every active teacher has already
+              chaired a committee for it.
+            </p>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -564,7 +634,7 @@ function CommitteeForm({
           </div>
           <div>
             <label className={labelClass} htmlFor="cm-semester">
-              Semester
+              Semester term
             </label>
             <select
               id="cm-semester"
@@ -572,9 +642,9 @@ function CommitteeForm({
               onChange={(event) => setSemester(event.target.value)}
               className={inputClass}
             >
-              {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
+              {START_SEMESTERS.map((value) => (
                 <option key={value} value={value}>
-                  Semester {value}
+                  Semester {value} &amp; {value + 1}
                 </option>
               ))}
             </select>

@@ -21,7 +21,7 @@ export default function Documents() {
   return (
     <main className="min-h-screen bg-[#232329] px-6 py-8 text-[#f2f2f4]">
       <div className="mx-auto max-w-4xl">
-        <Link to="/" className="text-sm underline">
+        <Link to="/teacher" className="text-sm underline">
           Teacher dashboard
         </Link>
         <h1 className="mb-6 mt-3 text-2xl font-bold">Published documents</h1>

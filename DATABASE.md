@@ -104,3 +104,24 @@
 | username | String |
 | password | String |
 
+## **Exam committee workflow (added December 2026)**
+
+New fields on existing collections:
+
+| Collection | Field | Meaning |
+| :---- | :---- | :---- |
+| Exam Committee | status | active / completed / inactive |
+| Exam Committee | pastChairmen | Replaced chairmen: teacher, replacedAt |
+| Routine | kind | theory / lab |
+| Routine | startsAt, endsAt | Exact period, used to detect clashes |
+| Routine | status, publishedAt | draft / published. Older rows without a status count as published |
+| Course Assignment | firstExaminers | The course teachers. Now recorded by the admin |
+| Notification | link | Page to open in the client |
+
+## **Payment Rate**
+
+| Attribute | Type |
+| :---- | :---- |
+| duty | One of the duties in server/src/config/duties.js |
+| unit | person / course / student / exam |
+| rate | Number, or null when not set |

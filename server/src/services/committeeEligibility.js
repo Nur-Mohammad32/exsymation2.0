@@ -42,7 +42,9 @@ function objectId(value, message) {
 }
 
 const ALREADY_CHAIRED = "Already served as Exam Committee Chairman for this batch";
-const CHAIRS_ANOTHER = "Currently Exam Committee Chairman of another active committee";
+const ON_ANOTHER = "Already on another active exam committee";
+// The external member is only a name on the record, and tabulators are not members.
+const MEMBER_SLOTS = ["chairman", "member1", "member2"];
 
 // Every teacher who chairs, or was replaced as chairman of, a committee for the batch.
 function chairedBatchFilter(teacherId, batchId) {
@@ -52,13 +54,21 @@ function chairedBatchFilter(teacherId, batchId) {
   };
 }
 
+// Teachers on an active committee, except the one being edited.
+async function busyTeachers(excludeCommitteeId = null) {
+  const filter = { status: "active" };
+  if (excludeCommitteeId) filter._id = { $ne: objectId(excludeCommitteeId, "Invalid committee id") };
+  const rows = await ExamCommittee.find(filter).select(MEMBER_SLOTS.join(" ")).lean();
+  return new Set(rows.flatMap((row) => MEMBER_SLOTS.map((slot) => String(row[slot]))));
+}
+
 // Eligible exam committee chairmen for a batch: active teachers who have never
-// chaired this batch and do not chair another active committee.
-async function listEligibleChairmen(sessionId) {
+// chaired this batch and are not on another active committee.
+async function listEligibleChairmen(sessionId, excludeCommitteeId = null) {
   const batchId = objectId(sessionId, "Invalid batch id");
-  const [batchCommittees, activeCommittees, teachers] = await Promise.all([
+  const [batchCommittees, busy, teachers] = await Promise.all([
     ExamCommittee.find({ session: batchId }).select("chairman pastChairmen").lean(),
-    ExamCommittee.find({ status: "active" }).select("chairman").lean(),
+    busyTeachers(excludeCommitteeId),
     Teacher.find({ status: "active" }).sort({ name: 1 }).select("name email").lean(),
   ]);
   const served = new Set(
@@ -67,7 +77,6 @@ async function listEligibleChairmen(sessionId) {
       ...(c.pastChairmen || []).map((past) => String(past.teacher)),
     ])
   );
-  const chairing = new Set(activeCommittees.map((c) => String(c.chairman)));
 
   const eligible = [];
   const unavailable = [];
@@ -75,7 +84,7 @@ async function listEligibleChairmen(sessionId) {
     const id = String(teacher._id);
     const item = { id, name: teacher.name, email: teacher.email };
     if (served.has(id)) unavailable.push({ ...item, reason: ALREADY_CHAIRED });
-    else if (chairing.has(id)) unavailable.push({ ...item, reason: CHAIRS_ANOTHER });
+    else if (busy.has(id)) unavailable.push({ ...item, reason: ON_ANOTHER });
     else eligible.push(item);
   }
   return { eligible, unavailable };
@@ -96,14 +105,20 @@ async function assertNeverChairedBatch(chairmanId, sessionId, excludeCommitteeId
   }
 }
 
-// One active chairmanship at a time, whatever the batch.
-async function assertNotChairingElsewhere(chairmanId, excludeCommitteeId = null) {
-  const filter = { chairman: objectId(chairmanId, "Invalid chairman id"), status: "active" };
+// One active committee per teacher, as chairman or member, whatever the batch.
+async function assertOnNoOtherCommittee(teacherIds, excludeCommitteeId = null) {
+  const ids = teacherIds.map((id) => objectId(id, "Invalid teacher id"));
+  const filter = { status: "active", $or: MEMBER_SLOTS.map((slot) => ({ [slot]: { $in: ids } })) };
   if (excludeCommitteeId) filter._id = { $ne: objectId(excludeCommitteeId, "Invalid committee id") };
-  const other = await ExamCommittee.findOne(filter).populate("session", "batch").lean();
+  const other = await ExamCommittee.findOne(filter)
+    .populate("session", "batch")
+    .populate(MEMBER_SLOTS.join(" "), "name")
+    .lean();
   if (other) {
+    const wanted = new Set(ids.map(String));
+    const teacher = MEMBER_SLOTS.map((slot) => other[slot]).find((t) => wanted.has(String(t?._id)));
     throw httpError(
-      `This teacher is already Exam Committee Chairman of an active committee (${other.session?.batch || "another batch"}, Semesters ${other.semester} & ${other.semester + 1}). Close that committee first.`,
+      `${teacher?.name || "A selected teacher"} is already on an active exam committee (${other.session?.batch || "another batch"}, Semesters ${other.semester} & ${other.semester + 1}). Close that committee first.`,
       409
     );
   }
@@ -142,7 +157,9 @@ export {
   overlappingTermStarts,
   listEligibleChairmen,
   assertNeverChairedBatch,
-  assertNotChairingElsewhere,
+  MEMBER_SLOTS,
+  busyTeachers,
+  assertOnNoOtherCommittee,
   httpError,
   objectId,
   assertTwoSemesterTerm,

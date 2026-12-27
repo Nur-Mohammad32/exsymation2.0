@@ -1,7 +1,7 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { as, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
+import { as, asAdmin, setCourseTeachers, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
 
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
@@ -28,9 +28,10 @@ beforeEach(async () => {
   const res = await as(head).post("/api/committees", committeeBody(batch, [chair, m1, m2]));
   id = res.body.data._id;
   base = `/api/committees/${id}`;
+  assert.equal((await setCourseTeachers(batch, 2, theory, [t1])).status, 200);
 });
 
-const body = (extra = {}) => ({ firstExaminers: [s(t1)], secondExaminer: s(t2), thirdExaminer: null, ...extra });
+const body = (extra = {}) => ({ secondExaminer: s(t2), thirdExaminer: null, ...extra });
 
 describe("examiners", () => {
   it("saves first and second, then a third later, and shows them to the teachers", async () => {
@@ -57,8 +58,6 @@ describe("examiners", () => {
       body({ secondExaminer: s(t1) }),
       body({ thirdExaminer: { teacher: s(t1) } }),
       body({ thirdExaminer: { teacher: s(t2) } }),
-      body({ firstExaminers: [s(t1), s(t1)] }),
-      body({ firstExaminers: [] }),
       body({ secondExaminer: null, thirdExaminer: third }),
       body({ thirdExaminer: { ...third, studentCount: 41 } }),
     ];
@@ -66,6 +65,65 @@ describe("examiners", () => {
     assert.equal((await as(chair).put(`${base}/assignments/${s(foreign)}`, body())).status, 404);
     await Teacher.updateOne({ _id: t2._id }, { status: "inactive" });
     assert.equal((await as(chair).put(url, body())).status, 400);
+  });
+});
+
+describe("course teachers", () => {
+  const url = () => `/api/admin/course-teachers/${s(theory)}`;
+  const payload = (teachers, extra = {}) => ({ batch: s(batch), semester: 2, teachers: teachers.map(s), ...extra });
+
+  it("are recorded by the admin only and become the first examiners", async () => {
+    for (const user of [head, chair, m1, t1]) {
+      assert.equal((await as(user).put(url(), payload([t2]))).status, 401);
+      assert.equal((await as(user).get(`/api/admin/course-teachers?batch=${s(batch)}&semester=2`)).status, 401);
+    }
+    const admin = await asAdmin();
+    assert.equal((await admin.put(url(), payload([t1, t3]))).status, 200);
+    const list = await admin.get(`/api/admin/course-teachers?batch=${s(batch)}&semester=2`);
+    assert.deepEqual(list.body.data[0].teachers.map((t) => t.name), ["T1", "T3"]);
+    assert.equal((await as(t3).get("/api/me/assignments")).body.data.length, 1);
+
+    // The committee chairman cannot override it.
+    const res = await as(chair).put(`${base}/assignments/${s(theory)}`, body({ firstExaminers: [s(outsider)] }));
+    assert.deepEqual(res.body.data.assignments[0].firstExaminers.map((t) => t.name), ["T1", "T3"]);
+  });
+
+  it("keep the second examiner and reject clashes and bad input", async () => {
+    const admin = await asAdmin();
+    const row = `${base}/assignments/${s(theory)}`;
+    await as(chair).put(row, body({ thirdExaminer: { teacher: s(t3) } }));
+    assert.equal((await admin.put(url(), payload([t2]))).status, 409);
+    assert.equal((await admin.put(url(), payload([t3]))).status, 409);
+    assert.equal((await admin.put(url(), payload([]))).status, 409);
+    assert.equal((await admin.put(url(), payload([t1, t1]))).status, 400);
+    assert.equal((await admin.put(url(), payload([t1], { semester: 5 }))).status, 404);
+    assert.equal((await admin.put(url(), payload([t1], { batch: s(theory) }))).status, 404);
+    assert.equal((await admin.get("/api/admin/course-teachers?batch=x&semester=2")).status, 400);
+    assert.equal((await admin.get(`/api/admin/course-teachers?batch=${s(batch)}&semester=11`)).status, 400);
+    assert.equal((await admin.put(url(), payload([outsider]))).status, 200);
+    const [saved] = (await as(chair).get(`${base}/assignments`)).body.data.assignments;
+    assert.equal(saved.firstExaminers[0].name, "Out");
+    assert.equal(saved.secondExaminer.name, "T2");
+  });
+
+  it("cannot change after the examination is completed", async () => {
+    await as(chair).patch(`${base}/status`, { status: "completed" });
+    assert.equal((await setCourseTeachers(batch, 2, theory, [outsider])).status, 409);
+    await as(head).patch(`${base}/status`, { status: "active" });
+    assert.equal((await setCourseTeachers(batch, 2, theory, [outsider])).status, 200);
+  });
+
+  it("do not tie the committee to its batch on their own", async () => {
+    const other = await makeBatch("34");
+    assert.equal((await as(head).patch(base, { session: s(other) })).status, 200);
+  });
+
+  it("let the chairman pick a second examiner first, but not a third", async () => {
+    await setCourseTeachers(batch, 2, theory, []);
+    const row = `${base}/assignments/${s(theory)}`;
+    assert.equal((await as(chair).put(row, body({ thirdExaminer: { teacher: s(t3) } }))).status, 400);
+    const res = await as(chair).put(row, body());
+    assert.deepEqual(res.body.data.progress, { total: 1, complete: 0 });
   });
 });
 

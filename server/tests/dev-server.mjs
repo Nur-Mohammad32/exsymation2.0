@@ -1,14 +1,16 @@
 // Local only: the real API on an in-memory database with sample accounts.
 // Run: node tests/dev-server.mjs   (password for every account: Password123)
-import { committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, as } from "./helpers.js";
+import { committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, setCourseTeachers, startDb, as } from "./helpers.js";
 
 const { default: app } = await import("../src/app.js");
+const { default: Admin } = await import("../src/models/admin.model.js");
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
 const { hashPassword } = await import("../src/utils/password.util.js");
 
 await startDb();
 const passwordHash = await hashPassword("Password123");
+await Admin.create({ username: "admin", passwordHash });
 const names = ["head", "chair", "member1", "member2", "teacher5", "teacher6", "teacher7", "teacher8", "teacher9", "teacher10", "teacher11", "teacher12"];
 const people = {};
 for (const name of names) {
@@ -28,4 +30,9 @@ const res = await as(people.head).post(
   committeeBody(batch, [people.chair, people.member1, people.member2])
 );
 if (res.status !== 201) throw new Error(res.text);
-app.listen(3000, () => console.log("ready"));
+for (const course of courses) await setCourseTeachers(batch, 1, course, [people.teacher7]);
+const port = process.env.PORT || 3000;
+app.listen(port, (err) => {
+  if (err) throw err;
+  console.log("ready");
+});

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext.jsx";
+import Notifications from "../components/Notifications.jsx";
 import TeachersPanel from "../components/chairman/TeachersPanel.jsx";
 import BatchesPanel from "../components/chairman/BatchesPanel.jsx";
 import CommitteesPanel from "../components/chairman/CommitteesPanel.jsx";
@@ -11,6 +13,13 @@ const NAV = [
   { key: "teachers", label: "Teachers" },
   { key: "batches", label: "Batches" },
   { key: "committees", label: "Exam committees" },
+];
+
+// The chairman is also a teacher, so their own pages stay one click away.
+const OWN_PAGES = [
+  { to: "/committees", label: "My exam committee" },
+  { to: "/teacher", label: "My teacher page" },
+  { to: "/change-password", label: "Change password" },
 ];
 
 const TITLES = {
@@ -48,6 +57,17 @@ export default function ChairmanDashboard() {
               {item.label}
             </button>
           ))}
+          <div className="mt-3 flex flex-col gap-1 border-t border-[#45454e] pt-3">
+            {OWN_PAGES.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="rounded-xl px-4 py-2.5 text-[15px] font-semibold text-[#b9b9c2]"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
         </nav>
       </aside>
 
@@ -79,7 +99,10 @@ export default function ChairmanDashboard() {
             ) : selected === "committees" ? (
               <CommitteesPanel />
             ) : (
-              <OverviewPanel onNavigate={setSelected} />
+              <>
+                <Notifications />
+                <OverviewPanel onNavigate={setSelected} />
+              </>
             )}
           </div>
         </main>

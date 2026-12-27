@@ -69,7 +69,7 @@ export default function CommitteeDashboard() {
               {item.label}
             </button>
           ))}
-          <Link to="/" className="shrink-0 rounded-xl px-4 py-2.5 text-[15px] font-semibold text-[#b9b9c2]">
+          <Link to="/teacher" className="shrink-0 rounded-xl px-4 py-2.5 text-[15px] font-semibold text-[#b9b9c2]">
             Teacher dashboard
           </Link>
         </nav>

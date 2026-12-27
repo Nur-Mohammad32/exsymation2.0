@@ -1,56 +1,84 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 
-import api from "../api/client.js";
+import BillPanel from "../components/BillPanel.jsx";
+import useDocuments from "../components/useDocuments.js";
 import PdfViewer from "../components/committee/PdfViewer.jsx";
-import { Card, EmptyNote, ErrorBanner, formatDate, ghostButtonClass, serverError } from "../components/chairman/ui.jsx";
+import {
+  Badge,
+  Card,
+  EmptyNote,
+  ErrorBanner,
+  Section,
+  formatDate,
+  ghostButtonClass,
+} from "../components/chairman/ui.jsx";
 import { academicLevel } from "../components/chairman/semesterTerms.js";
 
-export default function Documents() {
-  const [rows, setRows] = useState(null);
-  const [openId, setOpenId] = useState(null);
-  const [error, setError] = useState("");
+const linkOf = (id) => `/documents?open=${id}`;
 
+export default function Documents() {
+  const { documents, error, reload } = useDocuments();
+  const { notifications, dismiss } = useOutletContext();
+  const [params, setParams] = useSearchParams();
+  const openId = params.get("open");
+
+  // Opening a document marks its notification as read. Older ones link to the page itself.
   useEffect(() => {
-    api
-      .get("/api/proceedings")
-      .then(({ data }) => setRows(data.data))
-      .catch((err) => setError(serverError(err, "Could not load your documents")));
-  }, []);
+    notifications
+      .filter((row) => row.link === "/documents" || (openId && row.link === linkOf(openId)))
+      .forEach((row) => dismiss(row._id));
+  }, [openId, notifications, dismiss]);
 
   return (
-    <main className="min-h-screen bg-[#232329] px-6 py-8 text-[#f2f2f4]">
-      <div className="mx-auto max-w-4xl">
-        <Link to="/teacher" className="text-sm underline">
-          Teacher dashboard
-        </Link>
-        <h1 className="mb-6 mt-3 text-2xl font-bold">Published documents</h1>
-        <ErrorBanner>{error}</ErrorBanner>
-        {!rows && !error && <EmptyNote>Loading…</EmptyNote>}
-        {rows?.length === 0 && (
-          <EmptyNote>Nothing yet. A কার্যবিবরণী appears here when an examination you worked on is published.</EmptyNote>
-        )}
-        {rows?.map((row) => (
-          <Card key={row._id} className="mb-3">
-            <div className="flex items-center justify-between gap-3">
+    <div>
+      <p className="mb-6 text-[15px] text-[#b9b9c2]">Documents that name you. Only the teachers in them can see them.</p>
+      <ErrorBanner>{error}</ErrorBanner>
+      {!documents && !error && <EmptyNote>Loading…</EmptyNote>}
+      {documents?.length === 0 && (
+        <EmptyNote>Nothing yet. A কার্যবিবরণী appears here when one that names you is sent.</EmptyNote>
+      )}
+      {documents?.map((doc) => {
+        const open = openId === doc._id;
+        const isNew = notifications.some((row) => row.link === linkOf(doc._id));
+        return (
+          <Card key={doc._id} className="mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-semibold">কার্যবিবরণী · Batch {row.batch}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  কার্যবিবরণী · Batch {doc.batch}
+                  {isNew && <Badge tone="info">New</Badge>}
+                  {doc.replaced && <Badge>Replaced</Badge>}
+                </p>
                 <p className="text-sm text-[#b9b9c2]">
-                  {academicLevel(row.semester)}, Semester {row.semester} · Version {row.version} · {formatDate(row.publishedAt)}
+                  {academicLevel(doc.semester)}, Semester {doc.semester} · Version {doc.version} ·{" "}
+                  {formatDate(doc.publishedAt)}
                 </p>
               </div>
-              <button type="button" onClick={() => setOpenId(openId === row._id ? null : row._id)} className={ghostButtonClass}>
-                {openId === row._id ? "Close" : "View PDF"}
+              <button
+                type="button"
+                onClick={() => setParams(open ? {} : { open: doc._id })}
+                className={ghostButtonClass}
+              >
+                {open ? "Close" : "Open"}
               </button>
             </div>
-            {openId === row._id && (
+            {open && (
               <div className="mt-4">
-                <PdfViewer id={row._id} filename={`proceedings-batch-${row.batch}-semester-${row.semester}-v${row.version}.pdf`} />
+                <PdfViewer
+                  path={`/api/proceedings/${doc._id}/pdf`}
+                  filename={`proceedings-batch-${doc.batch}-semester-${doc.semester}-v${doc.version}.pdf`}
+                />
+                <div className="mt-6">
+                  <Section title="My bill">
+                    <BillPanel doc={doc} onChanged={reload} />
+                  </Section>
+                </div>
               </div>
             )}
           </Card>
-        ))}
-      </div>
-    </main>
+        );
+      })}
+    </div>
   );
 }

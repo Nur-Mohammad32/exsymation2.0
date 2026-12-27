@@ -17,14 +17,63 @@ import {
 } from "../chairman/ui.jsx";
 import PdfViewer from "./PdfViewer.jsx";
 
+const STATUS = { draft: "draft", verified: "finalized", published: "sent" };
 const TONES = { draft: "default", verified: "info", published: "success" };
 const cellInput = "w-full min-w-28 rounded-lg border border-[#55555f] bg-[#34333c] px-2 py-1.5 text-sm";
 
-function SectionTable({ section, rows, onChange, readOnly }) {
-  const { columns, open } = section;
+const plain = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+// A name, and the account the document is sent to. The printed name may be spelled
+// differently, in Bangla for example, so the two are kept apart.
+function PersonCell({ label, row, teachers, onChange }) {
+  function choose(event) {
+    const teacher = event.target.value;
+    const nameOf = (id) => teachers.find((item) => item._id === id)?.name;
+    const untouched = !row.name || row.name === nameOf(row.teacher);
+    onChange({ ...row, teacher, name: untouched && teacher ? nameOf(teacher) : row.name });
+  }
+
+  // Typing a teacher's exact name links their account.
+  function link(event) {
+    if (row.teacher || event.target.dataset.before === row.name) return;
+    const found = teachers.filter((item) => plain(item.name) === plain(row.name));
+    if (found.length === 1) onChange({ ...row, teacher: found[0]._id });
+  }
+
+  const listed = !row.teacher || teachers.some((item) => item._id === row.teacher);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <input
+        aria-label={label}
+        value={row.name}
+        maxLength={300}
+        onFocus={(event) => {
+          event.target.dataset.before = row.name;
+        }}
+        onBlur={link}
+        onChange={(event) => onChange({ ...row, name: event.target.value })}
+        className={cellInput}
+      />
+      <select aria-label={`${label}, account`} value={row.teacher} onChange={choose} className={cellInput}>
+        <option value="">No account, will not receive it</option>
+        {!listed && <option value={row.teacher}>Inactive teacher</option>}
+        {teachers.map((item) => (
+          <option key={item._id} value={item._id}>
+            Send to {item.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function SectionTable({ section, rows, teachers, onChange, readOnly }) {
+  const { columns, open, person } = section;
+  const setRow = (index, next) => onChange(rows.map((row, i) => (i === index ? next : row)));
   const setCell = (index, key) => (event) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, [key]: event.target.value } : row)));
   const blank = Object.fromEntries(columns.map((column) => [column.key, ""]));
+  if (person) blank.teacher = "";
 
   return (
     <div className="mb-6">
@@ -50,11 +99,18 @@ function SectionTable({ section, rows, onChange, readOnly }) {
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={index} className="border-b border-[#45454e] last:border-0">
+                <tr key={index} className="align-top border-b border-[#45454e] last:border-0">
                   {columns.map((column) => (
                     <td key={column.key} className="px-3 py-2">
                       {column.fixed ? (
                         row[column.key]
+                      ) : column.key === "name" ? (
+                        <PersonCell
+                          label={`${section.label}, row ${index + 1}, ${column.title}`}
+                          row={row}
+                          teachers={teachers}
+                          onChange={(next) => setRow(index, next)}
+                        />
                       ) : (
                         <input
                           aria-label={`${section.label}, row ${index + 1}, ${column.title}`}
@@ -104,7 +160,7 @@ const FIELDS = {
   vivaCount: { label: "Viva examinees (পরীক্ষার্থী সংখ্যা)", max: 5 },
 };
 
-function Editor({ doc, readOnly, onSave, onDirty }) {
+function Editor({ doc, teachers, readOnly, onSave, onDirty }) {
   const [form, setForm] = useState({
     university: doc.university,
     department: doc.department,
@@ -152,6 +208,7 @@ function Editor({ doc, readOnly, onSave, onDirty }) {
           <SectionTable
             key={section.key}
             section={section}
+            teachers={teachers}
             rows={sections[section.key]}
             readOnly={readOnly}
             onChange={(rows) => {
@@ -177,16 +234,16 @@ const ASK = {
     button: "Generate again",
   },
   publish: {
-    title: "Publish the কার্যবিবরণী?",
-    note: "Everyone who had a duty in this examination will be notified and can download it. A published version cannot be changed. A correction becomes a new version.",
-    button: "Publish document",
+    title: "Send the কার্যবিবরণী?",
+    note: "Only these teachers will be notified and can open it. After sending it cannot be changed. A correction becomes a new version.",
+    button: "Send now",
   },
 };
 
 export default function ProceedingsPanel({ committee }) {
   const canEdit = committee.permissions.isCommitteeChairman && committee.status !== "inactive";
   const base = `/api/committees/${committee._id}/proceedings`;
-  const [data, setData] = useState(null);
+  const [{ data, teachers }, setLoaded] = useState({ data: null, teachers: [] });
   const [semester, setSemester] = useState(committee.semester);
   const [viewing, setViewing] = useState(null);
   const [asking, setAsking] = useState(null);
@@ -198,7 +255,7 @@ export default function ProceedingsPanel({ committee }) {
   const load = useCallback(async () => {
     try {
       const res = await api.get(base);
-      setData(res.data.data);
+      setLoaded(res.data);
     } catch (err) {
       setError(serverError(err, "Could not load the document"));
     }
@@ -214,7 +271,7 @@ export default function ProceedingsPanel({ committee }) {
     setNotice("");
     try {
       const res = await request();
-      setData(res.data.data);
+      setLoaded(res.data);
       setDirty(false);
       setNotice(message);
     } catch (err) {
@@ -263,7 +320,7 @@ export default function ProceedingsPanel({ committee }) {
         <EmptyNote>
           {progress === "not started"
             ? "The কার্যবিবরণী has not been generated yet."
-            : "The committee chairman is preparing the কার্যবিবরণী. It will appear here once published."}
+            : "The committee chairman is preparing the কার্যবিবরণী. If it names you, you will get it under কার্যবিবরণী in the menu."}
         </EmptyNote>
       )}
 
@@ -271,8 +328,8 @@ export default function ProceedingsPanel({ committee }) {
         <Card className="mb-6">
           <p className="mb-3 text-[15px] text-[#b9b9c2]">
             {published.length > 0
-              ? "The document is published. Generate a new version only if something needs correcting."
-              : "Creates a draft from the examiners, tabulators and published routines of this semester. Only you can see it until you publish it."}
+              ? "The document has been sent. Generate a new version only if something needs correcting."
+              : "Creates a draft from the examiners, tabulators and published routines of this semester. Only you can see it until you send it."}
           </p>
           <button type="button" onClick={generate} disabled={busy} className={primaryButtonClass}>
             {busy ? "Generating…" : published.length > 0 ? "Generate new version" : "Generate কার্যবিবরণী"}
@@ -284,7 +341,7 @@ export default function ProceedingsPanel({ committee }) {
         <>
           <div className="mb-6 flex flex-wrap items-center gap-3">
             <h2 className="text-xl font-bold">কার্যবিবরণী</h2>
-            <Badge tone={TONES[current.status]}>{current.status}</Badge>
+            <Badge tone={TONES[current.status]}>{STATUS[current.status]}</Badge>
             <div className="ml-auto flex flex-wrap gap-2">
               <button type="button" onClick={() => setAsking("regenerate")} disabled={busy} className={ghostButtonClass}>
                 Generate again
@@ -292,11 +349,11 @@ export default function ProceedingsPanel({ committee }) {
               {current.status === "draft" ? (
                 <button
                   type="button"
-                  onClick={() => step("verify", "Verified. You can publish it now.")}
+                  onClick={() => step("verify", "Finalized. You can send it now.")}
                   disabled={busy || dirty || current.problems.length > 0}
                   className={primaryButtonClass}
                 >
-                  Mark as verified
+                  Finalize
                 </button>
               ) : (
                 <button
@@ -305,7 +362,7 @@ export default function ProceedingsPanel({ committee }) {
                   disabled={busy || dirty || current.problems.length > 0}
                   className={primaryButtonClass}
                 >
-                  Publish
+                  Send
                 </button>
               )}
             </div>
@@ -313,7 +370,7 @@ export default function ProceedingsPanel({ committee }) {
 
           {current.problems.length > 0 && (
             <Card className="mb-6">
-              <h3 className="mb-2 font-semibold">Finish these before {current.status === "draft" ? "verifying" : "publishing"}</h3>
+              <h3 className="mb-2 font-semibold">Finish these before {current.status === "draft" ? "finalizing" : "sending"}</h3>
               <ul className="list-disc pl-5 text-sm text-[#ffd9dc]">
                 {current.problems.map((problem) => (
                   <li key={problem}>{problem}</li>
@@ -323,27 +380,36 @@ export default function ProceedingsPanel({ committee }) {
           )}
           {dirty && (
             <p className="mb-4 text-sm text-[#ffd9dc]">
-              You have unsaved changes. Save them to update the PDF{current.status === "verified" && " and verify it again"}.
+              You have unsaved changes. Save them to update the PDF{current.status === "verified" && " and finalize it again"}.
             </p>
           )}
 
+          <Section title="Will be sent to" count={current.recipients.length}>
+            <p className="text-sm">
+              {current.recipients.map((row) => row.name).join(", ") || "Nobody yet"}
+              <span className="mt-1 block text-[#b9b9c2]">
+                Taken from the names below. Each teacher gets one notification.
+              </span>
+            </p>
+          </Section>
           <Section title="Details">
             <Editor
               key={`${current._id}-${current.revision}`}
               doc={current}
+              teachers={teachers}
               readOnly={busy}
               onDirty={setDirty}
               onSave={(body) => run(() => api.put(`${base}/${current._id}`, body), "Saved. The preview is up to date.")}
             />
           </Section>
           <Section title="Preview">
-            <PdfViewer id={current._id} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-semester-${semester}-draft.pdf`} />
+            <PdfViewer path={`/api/proceedings/${current._id}/pdf`} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-semester-${semester}-draft.pdf`} />
           </Section>
         </>
       )}
 
       {published.length > 0 && (
-        <Section title="Published" count={published.length}>
+        <Section title="Sent" count={published.length}>
           {published.map((row) => (
             <Card key={row._id} className="mb-2 flex items-center justify-between gap-3">
               <span>
@@ -359,12 +425,15 @@ export default function ProceedingsPanel({ committee }) {
 
       {viewing && (
         <Modal wide title={`কার্যবিবরণী, version ${viewing.version}`} onClose={() => setViewing(null)}>
-          <PdfViewer id={viewing._id} filename={`proceedings-batch-${viewing.batch}-semester-${viewing.semester}-v${viewing.version}.pdf`} />
+          <PdfViewer path={`/api/proceedings/${viewing._id}/pdf`} filename={`proceedings-batch-${viewing.batch}-semester-${viewing.semester}-v${viewing.version}.pdf`} />
         </Modal>
       )}
       {asking && (
         <Modal title={ASK[asking].title} onClose={() => setAsking(null)}>
           <p className="mb-5 text-[15px] text-[#b9b9c2]">{ASK[asking].note}</p>
+          {asking === "publish" && (
+            <p className="mb-5 text-sm">{current.recipients.map((row) => row.name).join(", ")}</p>
+          )}
           <div className="flex gap-3">
             <button type="button" onClick={() => setAsking(null)} className={ghostButtonClass}>
               Cancel
@@ -372,7 +441,7 @@ export default function ProceedingsPanel({ committee }) {
             <button
               type="button"
               disabled={busy}
-              onClick={asking === "publish" ? () => step("publish", "Published. Everyone involved was notified.") : generate}
+              onClick={asking === "publish" ? () => step("publish", "Sent. Every teacher named in it was notified.") : generate}
               className={primaryButtonClass}
             >
               {busy ? "Working…" : ASK[asking].button}

@@ -32,11 +32,10 @@ export default function Login() {
       if (result.mustChangePassword) {
         navigate("/change-password", { replace: true });
       } else {
-        // The chairman always starts on the dashboard. Nobody else can open that page,
-        // so don't send them back to it after someone else signed out there.
-        const from = location.state?.from;
+        // Don't return someone to a chairman page left open by the last person to sign out.
+        const from = location.state?.from || "/";
         const isChairman = result.user.roles?.includes("chairman");
-        const target = isChairman || from === "/chairman" ? "/" : from || "/";
+        const target = from.startsWith("/chairman") && !isChairman ? "/" : from;
         navigate(target, { replace: true });
       }
     } catch (err) {

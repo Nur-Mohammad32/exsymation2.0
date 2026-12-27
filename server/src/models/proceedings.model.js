@@ -11,8 +11,9 @@ const proceedingsSchema = new mongoose.Schema(
     // Each of the committee's two semesters has its own document.
     semester: { type: Number, required: true, min: 1, max: 10 },
     version: { type: Number, required: true },
+    // "verified" is shown as finalized, and "published" as sent. It is never public.
     status: { type: String, enum: ["draft", "verified", "published"], default: "draft" },
-    // True until published. The unique index below allows one open document per semester.
+    // True until sent. The unique index below allows one open document per semester.
     open: { type: Boolean, default: true },
     // Goes up with every change, so nobody verifies something they have not seen.
     revision: { type: Number, default: 1 },
@@ -25,10 +26,11 @@ const proceedingsSchema = new mongoose.Schema(
     // Rows of each section, by the keys in config/proceedingsLayout.js.
     sections: { type: mongoose.Schema.Types.Mixed, required: true },
     vivaCount: { type: String, trim: true, maxlength: 10, default: "" },
+    // Every teacher named in the sections, once each.
     recipients: [{ type: mongoose.Schema.Types.ObjectId, ref: "Teacher", index: true }],
     verifiedAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
-    // The exact file that was published. Drafts are rendered on demand.
+    // The exact file that was sent. Drafts are rendered on demand.
     pdf: { type: Buffer, select: false },
   },
   { timestamps: true, minimize: false }

@@ -7,11 +7,20 @@ import AdminProtectedRoute from "./components/AdminProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
 import AdminLogin from "./pages/AdminLogin.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import ChairmanDashboard from "./pages/ChairmanDashboard.jsx";
-import CommitteeDashboard from "./pages/CommitteeDashboard.jsx";
-import Documents from "./pages/Documents.jsx";
+import Bills from "./pages/Bills.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
+import CommitteePage from "./pages/CommitteePage.jsx";
+import Documents from "./pages/Documents.jsx";
+import Home from "./pages/Home.jsx";
+import Profile from "./pages/Profile.jsx";
+import TeacherLayout from "./pages/TeacherLayout.jsx";
+import BatchesPanel from "./components/chairman/BatchesPanel.jsx";
+import CommitteesPanel from "./components/chairman/CommitteesPanel.jsx";
+import TeachersPanel from "./components/chairman/TeachersPanel.jsx";
+import CommitteeOverview from "./components/committee/CommitteeOverview.jsx";
+import ExaminersPanel from "./components/committee/ExaminersPanel.jsx";
+import ProceedingsPanel from "./components/committee/ProceedingsPanel.jsx";
+import RoutinePanel from "./components/committee/RoutinePanel.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 
 function PublicOnly({ children }) {
@@ -44,11 +53,8 @@ function AdminPublicOnly({ children }) {
   return children;
 }
 
-// The Department Chairman starts on the chairman dashboard, everyone else on the teacher page.
-function Home() {
-  const { roles } = useAuth();
-  return roles.includes("chairman") ? <Navigate to="/chairman" replace /> : <Dashboard />;
-}
+const forChairman = (panel) => <ProtectedRoute roles={["chairman"]}>{panel}</ProtectedRoute>;
+const committeePage = (Panel) => <CommitteePage Panel={Panel} />;
 
 export default function App() {
   return (
@@ -64,56 +70,29 @@ export default function App() {
           }
         />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        {/* One dashboard for every teacher. The API enforces who may do what. */}
         <Route
-          path="/change-password"
           element={
             <ProtectedRoute>
-              <ChangePassword />
+              <TeacherLayout />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <Home />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/teacher"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        {/* Example role-gated page: chairman-only sees this only in UI; API enforces it. */}
-        <Route
-          path="/chairman"
-          element={
-            <ProtectedRoute roles={["chairman"]}>
-              <ChairmanDashboard />
-            </ProtectedRoute>
-          }
-        />
-        {/* Open to every teacher: the API returns only the committees they belong to. */}
-        <Route
-          path="/committees"
-          element={
-            <ProtectedRoute>
-              <CommitteeDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/documents"
-          element={
-            <ProtectedRoute>
-              <Documents />
-            </ProtectedRoute>
-          }
-        />
+        >
+          <Route path="/" element={<Home />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/documents" element={<Documents />} />
+          <Route path="/bills" element={<Bills />} />
+          <Route path="/change-password" element={<ChangePassword />} />
+          <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />
+          <Route path="/chairman/batches" element={forChairman(<BatchesPanel />)} />
+          <Route path="/chairman/committees" element={forChairman(<CommitteesPanel />)} />
+          <Route path="/committees" element={committeePage(CommitteeOverview)} />
+          <Route path="/committees/examiners" element={committeePage(ExaminersPanel)} />
+          {/* Keys, so moving between the two routines starts fresh. */}
+          <Route path="/committees/theory" element={<CommitteePage key="theory" Panel={RoutinePanel} kind="theory" />} />
+          <Route path="/committees/lab" element={<CommitteePage key="lab" Panel={RoutinePanel} kind="lab" />} />
+          <Route path="/committees/proceedings" element={committeePage(ProceedingsPanel)} />
+        </Route>
         <Route
           path="/admin/login"
           element={

@@ -5,7 +5,7 @@ import { EmptyNote, ErrorBanner, primaryButtonClass } from "../chairman/ui.jsx";
 
 // The PDF needs the access token, so it is fetched here instead of linked to.
 // `revision` makes the preview reload after an edit.
-export default function PdfViewer({ id, revision, filename }) {
+export default function PdfViewer({ path, revision, filename }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
 
@@ -15,7 +15,7 @@ export default function PdfViewer({ id, revision, filename }) {
     setUrl("");
     setError("");
     api
-      .get(`/api/proceedings/${id}/pdf`, { responseType: "blob" })
+      .get(path, { responseType: "blob" })
       .then(({ data }) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(data);
@@ -28,7 +28,7 @@ export default function PdfViewer({ id, revision, filename }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id, revision]);
+  }, [path, revision]);
 
   if (error) return <ErrorBanner>{error}</ErrorBanner>;
   if (!url) return <EmptyNote>Preparing the PDF…</EmptyNote>;

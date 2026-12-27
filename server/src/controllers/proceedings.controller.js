@@ -4,6 +4,8 @@ import Proceedings from "../models/proceedings.model.js";
 import * as proceedings from "../services/proceedings.service.js";
 import { isCommitteeChairman } from "../services/committee.service.js";
 import { semestersOf } from "../services/examAssignment.service.js";
+import Bill from "../models/bill.model.js";
+import Teacher from "../models/teacher.model.js";
 import { SECTIONS } from "../config/proceedingsLayout.js";
 import { writeAudit } from "../utils/audit.js";
 
@@ -24,15 +26,16 @@ function toItem(doc) {
   return { _id, version, status, publishedAt, batch, session, semester };
 }
 
-async function shapeSemester(semester, rows, chairman) {
+async function shapeSemester(semester, rows, chairman, userId) {
   const open = rows.find((row) => row.status !== "published");
   let current = null;
   if (open && chairman) {
-    const { _id, version, status, revision, university, department, vivaCount } = open;
+    const { _id, version, status, revision, university, department, vivaCount, recipients } = open;
     current = {
       ...{ _id, version, status, revision, university, department, vivaCount },
       sections: SECTIONS.map((section) => ({ ...section, rows: open.sections[section.key] })),
       problems: await proceedings.problemsOf(open),
+      recipients: await Teacher.find({ _id: { $in: recipients } }).sort({ name: 1 }).select("name").lean(),
     };
   }
   return {
@@ -40,7 +43,10 @@ async function shapeSemester(semester, rows, chairman) {
     // Other members learn only that work is in progress, not the draft itself.
     progress: open?.status || (rows.length > 0 ? "published" : "not started"),
     current,
-    published: rows.filter((row) => row.status === "published").map(toItem),
+    // Being on the committee is not enough to see a document that does not name you.
+    published: rows
+      .filter((row) => row.status === "published" && (chairman || proceedings.wasSentTo(row, userId)))
+      .map(toItem),
   };
 }
 
@@ -49,10 +55,14 @@ async function respond(req, res, status = 200) {
   const chairman = isCommitteeChairman(req.committee, req.user.sub);
   const data = await Promise.all(
     semestersOf(req.committee).map((semester) =>
-      shapeSemester(semester, rows.filter((row) => row.semester === semester), chairman)
+      shapeSemester(semester, rows.filter((row) => row.semester === semester), chairman, req.user.sub)
     )
   );
-  return res.status(status).json({ data });
+  // For choosing people while editing.
+  const teachers = chairman
+    ? await Teacher.find({ status: "active" }).sort({ name: 1 }).select("name").lean()
+    : [];
+  return res.status(status).json({ data, teachers });
 }
 
 // GET /api/committees/:id/proceedings — every committee member.
@@ -108,13 +118,23 @@ async function publish(req, res, next) {
   }
 }
 
-// GET /api/proceedings — published documents that name the signed-in teacher.
+// GET /api/proceedings — documents sent to the signed-in teacher, with their bill if they made one.
 async function listMine(req, res, next) {
   try {
     const rows = await Proceedings.find({ status: "published", recipients: req.user.sub })
       .sort({ publishedAt: -1 })
       .lean();
-    return res.json({ data: rows.map(toItem) });
+    const [bills, replaced] = await Promise.all([
+      Bill.find({ teacher: req.user.sub }).select("proceedings").lean(),
+      proceedings.replacedIds(rows),
+    ]);
+    const billOf = new Map(bills.map((bill) => [String(bill.proceedings), bill._id]));
+    const data = rows.map((row) => ({
+      ...toItem(row),
+      bill: billOf.get(String(row._id)) || null,
+      replaced: replaced.has(String(row._id)),
+    }));
+    return res.json({ data });
   } catch (err) {
     return next(err);
   }

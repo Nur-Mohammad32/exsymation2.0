@@ -88,11 +88,11 @@ jobs:
               -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
               -i ~/.ssh/azure_deploy \
               "$AZURE_USER@$AZURE_HOST" \
-              'set -Eeuo pipefail
+              'set -eu
                cd /home/dans/exsymation/exsymation2.0
                git fetch origin release
                git reset --hard origin/release
-               COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose build --parallel 1
+               COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose --parallel 1 build
                COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d --no-build --wait --wait-timeout 180
                docker compose ps -a
                echo "DEPLOY_OK"'

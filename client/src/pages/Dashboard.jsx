@@ -114,6 +114,12 @@ export default function Dashboard() {
             </Link>
           )}
           <Link
+            to="/documents"
+            className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-center text-base font-semibold text-[#f2f2f4]"
+          >
+            Published documents
+          </Link>
+          <Link
             to="/change-password"
             className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-center text-base font-semibold text-[#f2f2f4]"
           >

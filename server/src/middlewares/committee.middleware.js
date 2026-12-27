@@ -29,19 +29,23 @@ async function requireCommitteeAccess(req, res, next) {
   }
 }
 
-// Write access: only the committee's own chairman, and only while it is active.
-async function requireCommitteeChairman(req, res, next) {
+// Write access: only the committee's own chairman, while it has one of these statuses.
+const chairmanWhile = (statuses) => async (req, res, next) => {
   try {
     const committee = await findCommittee(req);
     if (!isCommitteeChairman(committee, req.user.sub)) {
       throw httpError("Only the Exam Committee Chairman can do this", 403);
     }
-    if (committee.status !== "active") throw httpError("This committee is closed", 409);
+    if (!statuses.includes(committee.status)) throw httpError("This committee is closed", 409);
     req.committee = committee;
     return next();
   } catch (err) {
     return next(err);
   }
-}
+};
 
-export { requireCommitteeAccess, requireCommitteeChairman };
+const requireCommitteeChairman = chairmanWhile(["active"]);
+// The final document is written after the examination, so "completed" is allowed too.
+const requireProceedingsChairman = chairmanWhile(["active", "completed"]);
+
+export { requireCommitteeAccess, requireCommitteeChairman, requireProceedingsChairman };

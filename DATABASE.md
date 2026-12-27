@@ -125,3 +125,19 @@ New fields on existing collections:
 | duty | One of the duties in server/src/config/duties.js |
 | unit | person / course / student / exam |
 | rate | Number, or null when not set |
+
+## **Proceedings (কার্যবিবরণী)**
+
+One document per semester. Its sections follow the department's sample and are listed in server/src/config/proceedingsLayout.js.
+
+| Attribute | Type |
+| :---- | :---- |
+| committee, semester | Exam Committee id, 1 to 10 |
+| version, revision | Number |
+| status | draft / verified / published |
+| university, department | Text |
+| sections | Rows of each section |
+| vivaCount | Number of viva examinees, as text |
+| snapshot | Copy of the examination when generated |
+| recipients | Teachers who can open it once published |
+| pdf | The published file |

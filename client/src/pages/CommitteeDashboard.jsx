@@ -5,6 +5,7 @@ import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import CommitteeOverview from "../components/committee/CommitteeOverview.jsx";
 import ExaminersPanel from "../components/committee/ExaminersPanel.jsx";
+import ProceedingsPanel from "../components/committee/ProceedingsPanel.jsx";
 import RoutinePanel from "../components/committee/RoutinePanel.jsx";
 import { EmptyNote, ErrorBanner, inputClass, serverError } from "../components/chairman/ui.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
@@ -14,6 +15,7 @@ const NAV = [
   { key: "examiners", label: "Examiners & tabulators", Panel: ExaminersPanel },
   { key: "theory", label: "Theory routine", Panel: RoutinePanel, props: { kind: "theory" } },
   { key: "lab", label: "Lab routine", Panel: RoutinePanel, props: { kind: "lab" } },
+  { key: "proceedings", label: "কার্যবিবরণী", Panel: ProceedingsPanel },
 ];
 
 export default function CommitteeDashboard() {

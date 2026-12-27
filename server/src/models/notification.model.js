@@ -13,7 +13,7 @@ const notificationSchema = new mongoose.Schema(
     from: { type: mongoose.Schema.Types.ObjectId, ref: "Teacher", required: true, index: true },
     to: { type: [recipientSchema], default: [] },
     title: { type: String, required: true, trim: true, maxlength: 200 },
-    // Page in the client to open, such as "/".
+    // Page in the client to open, such as "/documents".
     link: { type: String, trim: true, maxlength: 200, default: null },
     body: { type: String, required: true, trim: true, maxlength: 5000 },
   },

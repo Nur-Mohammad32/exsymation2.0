@@ -10,6 +10,7 @@ import AdminDashboard from "./pages/AdminDashboard.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import ChairmanDashboard from "./pages/ChairmanDashboard.jsx";
 import CommitteeDashboard from "./pages/CommitteeDashboard.jsx";
+import Documents from "./pages/Documents.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 
@@ -88,6 +89,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <CommitteeDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/documents"
+          element={
+            <ProtectedRoute>
+              <Documents />
             </ProtectedRoute>
           }
         />

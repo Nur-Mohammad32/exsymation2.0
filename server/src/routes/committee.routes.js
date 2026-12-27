@@ -25,6 +25,15 @@ import {
   putTabulators,
 } from "../controllers/examAssignment.controller.js";
 import { assignmentSchema, tabulatorsSchema } from "../validators/examAssignment.validator.js";
+import {
+  getRoutines,
+  invigilators,
+  postRoutine,
+  publish,
+  putRoutine,
+  removeRoutine,
+} from "../controllers/routine.controller.js";
+import { availabilitySchema, kindSchema, routineSchema } from "../validators/routine.validator.js";
 import validate from "../middlewares/validate.middleware.js";
 import {
   committeeCreateSchema,
@@ -59,6 +68,15 @@ router.put(
   putAssignment
 );
 router.put("/:id/tabulators", requireCommitteeChairman, validate(tabulatorsSchema), putTabulators);
+
+// Routines. :kind is theory or lab.
+const kind = validate(kindSchema, "params");
+router.post("/:id/invigilators", requireCommitteeChairman, validate(availabilitySchema), invigilators);
+router.get("/:id/routines/:kind", kind, requireCommitteeAccess, getRoutines);
+router.post("/:id/routines/:kind", kind, requireCommitteeChairman, validate(routineSchema), postRoutine);
+router.post("/:id/routines/:kind/publish", kind, requireCommitteeChairman, publish);
+router.put("/:id/routines/:routineId", requireCommitteeChairman, validate(routineSchema), putRoutine);
+router.delete("/:id/routines/:routineId", requireCommitteeChairman, removeRoutine);
 
 // Chairman handover moved to admin-only: POST /api/admin/chairmen/change.
 

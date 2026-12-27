@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import Teacher from "../models/teacher.model.js";
 import EmailChangeRequest from "../models/emailChangeRequest.model.js";
 import RefreshToken from "../models/refreshToken.model.js";
-import Routine from "../models/routine.model.js";
+import Routine, { PUBLISHED } from "../models/routine.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
 import { getRoles } from "../services/roles.service.js";
@@ -236,7 +236,7 @@ async function confirmEmailChange(req, res, next) {
 async function duties(req, res, next) {
   try {
     const tid = new mongoose.Types.ObjectId(req.user.sub);
-    const routines = await Routine.find({ invigilators: tid })
+    const routines = await Routine.find({ ...PUBLISHED, invigilators: tid })
       .populate("course", "course_code course_name")
       .populate("session", "session")
       .sort({ date: 1 })

@@ -20,7 +20,7 @@ import {
   requireProceedingsChairman,
 } from "../middlewares/committee.middleware.js";
 import * as proceedings from "../controllers/proceedings.controller.js";
-import { editSchema, revisionSchema } from "../validators/proceedings.validator.js";
+import { editSchema, generateSchema, revisionSchema } from "../validators/proceedings.validator.js";
 import {
   getAssignments,
   listTeachers,
@@ -85,7 +85,7 @@ router.delete("/:id/routines/:routineId", requireCommitteeChairman, removeRoutin
 const document = "/:id/proceedings/:proceedingsId";
 const revision = validate(revisionSchema);
 router.get("/:id/proceedings", requireCommitteeAccess, proceedings.getProceedings);
-router.post("/:id/proceedings", requireProceedingsChairman, proceedings.generate);
+router.post("/:id/proceedings", requireProceedingsChairman, validate(generateSchema), proceedings.generate);
 router.put(document, requireProceedingsChairman, validate(editSchema), proceedings.edit);
 router.post(`${document}/verify`, requireProceedingsChairman, revision, proceedings.verify);
 router.post(`${document}/publish`, requireProceedingsChairman, revision, proceedings.publish);

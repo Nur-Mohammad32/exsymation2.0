@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import Proceedings from "../models/proceedings.model.js";
 import * as proceedings from "../services/proceedings.service.js";
 import { isCommitteeChairman } from "../services/committee.service.js";
-import { DUTIES, UNITS } from "../config/duties.js";
+import { semestersOf } from "../services/examAssignment.service.js";
+import { SECTIONS } from "../config/proceedingsLayout.js";
 import { writeAudit } from "../utils/audit.js";
 
 function audit(req, action, entityId, meta) {
@@ -23,31 +24,35 @@ function toItem(doc) {
   return { _id, version, status, publishedAt, batch, session, semester };
 }
 
-async function respond(req, res, status = 200) {
-  const rows = await Proceedings.find({ committee: req.committee._id }).sort({ version: -1 }).lean();
+async function shapeSemester(semester, rows, chairman) {
   const open = rows.find((row) => row.status !== "published");
-  const chairman = isCommitteeChairman(req.committee, req.user.sub);
   let current = null;
   if (open && chairman) {
-    const { _id, version, status: state, revision, university, department, remarks } = open;
+    const { _id, version, status, revision, university, department, vivaCount } = open;
     current = {
-      ...{ _id, version, status: state, revision, university, department, remarks },
-      lines: open.lines.map((line) => ({
-        ...line,
-        label: DUTIES[line.duty].label,
-        unitLabel: UNITS[line.unit],
-      })),
+      ...{ _id, version, status, revision, university, department, vivaCount },
+      sections: SECTIONS.map((section) => ({ ...section, rows: open.sections[section.key] })),
       problems: await proceedings.problemsOf(open),
     };
   }
-  return res.status(status).json({
-    data: {
-      // Other members learn only that work is in progress, not the draft itself.
-      progress: open?.status || (rows.length > 0 ? "published" : "not started"),
-      current,
-      published: rows.filter((row) => row.status === "published").map(toItem),
-    },
-  });
+  return {
+    semester,
+    // Other members learn only that work is in progress, not the draft itself.
+    progress: open?.status || (rows.length > 0 ? "published" : "not started"),
+    current,
+    published: rows.filter((row) => row.status === "published").map(toItem),
+  };
+}
+
+async function respond(req, res, status = 200) {
+  const rows = await Proceedings.find({ committee: req.committee._id }).sort({ version: -1 }).lean();
+  const chairman = isCommitteeChairman(req.committee, req.user.sub);
+  const data = await Promise.all(
+    semestersOf(req.committee).map((semester) =>
+      shapeSemester(semester, rows.filter((row) => row.semester === semester), chairman)
+    )
+  );
+  return res.status(status).json({ data });
 }
 
 // GET /api/committees/:id/proceedings — every committee member.
@@ -62,8 +67,8 @@ async function getProceedings(req, res, next) {
 // The rest is for the committee chairman only.
 async function generate(req, res, next) {
   try {
-    const doc = await proceedings.generate(req.committee._id);
-    await audit(req, "proceedings.generate", doc._id, { version: doc.version });
+    const doc = await proceedings.generate(req.committee, req.body.semester);
+    await audit(req, "proceedings.generate", doc._id, { semester: doc.semester, version: doc.version });
     return await respond(req, res, 201);
   } catch (err) {
     return next(err);

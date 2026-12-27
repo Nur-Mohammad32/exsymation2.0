@@ -18,118 +18,148 @@ import {
 import PdfViewer from "./PdfViewer.jsx";
 
 const TONES = { draft: "default", verified: "info", published: "success" };
-const cellInput = "w-28 rounded-lg border border-[#55555f] bg-[#34333c] px-2 py-1.5 text-right text-sm";
-const money = (value) =>
-  value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const toNumber = (text) => (text === "" ? null : Number(text));
-const lineTotal = (line) =>
-  line.quantity === "" || line.rate === ""
-    ? null
-    : Math.round(Number(line.quantity) * Number(line.rate) * 100) / 100;
+const cellInput = "w-full min-w-28 rounded-lg border border-[#55555f] bg-[#34333c] px-2 py-1.5 text-sm";
+
+function SectionTable({ section, rows, onChange, readOnly }) {
+  const { columns, open } = section;
+  const setCell = (index, key) => (event) =>
+    onChange(rows.map((row, i) => (i === index ? { ...row, [key]: event.target.value } : row)));
+  const blank = Object.fromEntries(columns.map((column) => [column.key, ""]));
+
+  return (
+    <div className="mb-6">
+      <h3 className="mb-2 font-semibold">{section.title}</h3>
+      {rows.length === 0 ? (
+        <p className="mb-2 text-sm text-[#b9b9c2]">No rows. The document will say প্রযোজ্য নয়.</p>
+      ) : (
+        <div className="mb-2 overflow-x-auto rounded-2xl border border-[#45454e]">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-[#b9b9c2]">
+                {columns.map((column) => (
+                  <th key={column.key} className="px-3 py-3 font-semibold">
+                    {column.title}
+                  </th>
+                ))}
+                {open && (
+                  <th className="w-24 px-3 py-3">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index} className="border-b border-[#45454e] last:border-0">
+                  {columns.map((column) => (
+                    <td key={column.key} className="px-3 py-2">
+                      {column.fixed ? (
+                        row[column.key]
+                      ) : (
+                        <input
+                          aria-label={`${section.label}, row ${index + 1}, ${column.title}`}
+                          value={row[column.key]}
+                          maxLength={300}
+                          onChange={setCell(index, column.key)}
+                          className={cellInput}
+                        />
+                      )}
+                    </td>
+                  ))}
+                  {open && (
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Remove row ${index + 1} from ${section.label}`}
+                        onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                        className="text-sm underline"
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {open && !readOnly && (
+        <button
+          type="button"
+          aria-label={`Add row to ${section.label}`}
+          onClick={() => onChange([...rows, blank])}
+          className={ghostButtonClass}
+        >
+          Add row
+        </button>
+      )}
+    </div>
+  );
+}
+
+const FIELDS = {
+  department: { label: "Department name", max: 200 },
+  university: { label: "University name", max: 200 },
+  vivaCount: { label: "Viva examinees (পরীক্ষার্থী সংখ্যা)", max: 5 },
+};
 
 function Editor({ doc, readOnly, onSave, onDirty }) {
   const [form, setForm] = useState({
     university: doc.university,
     department: doc.department,
-    remarks: doc.remarks,
+    vivaCount: doc.vivaCount,
   });
-  const [lines, setLines] = useState(
-    doc.lines.map((line) => ({ ...line, quantity: line.quantity ?? "", rate: line.rate ?? "" }))
+  const [sections, setSections] = useState(
+    Object.fromEntries(doc.sections.map((section) => [section.key, section.rows]))
   );
   const [dirty, setDirty] = useState(false);
-  const total = lines.reduce((sum, line) => sum + (lineTotal(line) || 0), 0);
 
-  function change(update) {
-    update();
-    if (!dirty) {
-      setDirty(true);
-      onDirty(true);
-    }
+  function markDirty() {
+    if (dirty) return;
+    setDirty(true);
+    onDirty(true);
   }
-  const setLine = (id, field) => (event) =>
-    change(() =>
-      setLines(lines.map((line) => (line._id === id ? { ...line, [field]: event.target.value } : line)))
-    );
-  const setField = (field) => (event) => change(() => setForm({ ...form, [field]: event.target.value }));
 
   function submit(event) {
     event.preventDefault();
-    onSave({
-      ...form,
-      revision: doc.revision,
-      lines: lines.map(({ _id, quantity, rate }) => ({
-        _id,
-        quantity: toNumber(quantity),
-        rate: toNumber(rate),
-      })),
-    });
+    onSave({ ...form, sections, revision: doc.revision });
   }
 
   return (
     <form onSubmit={submit}>
       <fieldset disabled={readOnly}>
-        <div className="mb-4 grid gap-4 sm:grid-cols-2">
-          {["university", "department"].map((field) => (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+          {Object.entries(FIELDS).map(([field, { label, max }]) => (
             <div key={field}>
               <label className={labelClass} htmlFor={`p-${field}`}>
-                {field === "university" ? "University name" : "Department name"}
+                {label}
               </label>
-              <input id={`p-${field}`} value={form[field]} maxLength={200} onChange={setField(field)} className={inputClass} />
+              <input
+                id={`p-${field}`}
+                value={form[field]}
+                maxLength={max}
+                onChange={(event) => {
+                  setForm({ ...form, [field]: event.target.value });
+                  markDirty();
+                }}
+                className={inputClass}
+              />
             </div>
           ))}
         </div>
-        <div className="mb-4 overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-[#b9b9c2]">
-                {["Name", "Responsibility", "Quantity", "Rate (BDT)", "Amount"].map((title, i) => (
-                  <th key={title} className={`px-3 py-3 font-semibold ${i > 1 ? "text-right" : ""}`}>
-                    {title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line) => {
-                const amount = lineTotal(line);
-                return (
-                  <tr key={line._id} className="border-b border-[#45454e] last:border-0">
-                    <td className="px-3 py-2">{line.name}</td>
-                    <td className="px-3 py-2">
-                      {line.label}
-                      {line.detail && <span className="block text-xs text-[#8f8f9a]">{line.detail}</span>}
-                    </td>
-                    {["quantity", "rate"].map((field) => (
-                      <td key={field} className="px-3 py-2 text-right">
-                        <input
-                          type="number"
-                          min="0"
-                          step={field === "rate" ? "0.01" : "any"}
-                          aria-label={`${field} for ${line.name}, ${line.label} ${line.detail}`}
-                          value={line[field]}
-                          onChange={setLine(line._id, field)}
-                          className={cellInput}
-                        />
-                        {field === "quantity" && <span className="block text-xs text-[#8f8f9a]">{line.unitLabel}</span>}
-                      </td>
-                    ))}
-                    <td className="whitespace-nowrap px-3 py-2 text-right">{amount === null ? "Not set" : money(amount)}</td>
-                  </tr>
-                );
-              })}
-              <tr className="bg-[#2e2e35] font-bold">
-                <td className="px-3 py-3" colSpan={4}>
-                  Total
-                </td>
-                <td className="whitespace-nowrap px-3 py-3 text-right">{money(total)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <label className={labelClass} htmlFor="p-remarks">
-          Remarks (optional)
-        </label>
-        <textarea id="p-remarks" rows={3} maxLength={3000} value={form.remarks} onChange={setField("remarks")} className={`${inputClass} mb-4`} />
+        {doc.sections.map((section) => (
+          <SectionTable
+            key={section.key}
+            section={section}
+            rows={sections[section.key]}
+            readOnly={readOnly}
+            onChange={(rows) => {
+              setSections({ ...sections, [section.key]: rows });
+              markDirty();
+            }}
+          />
+        ))}
         {!readOnly && (
           <button type="submit" disabled={!dirty} className={primaryButtonClass}>
             Save changes
@@ -143,12 +173,12 @@ function Editor({ doc, readOnly, onSave, onDirty }) {
 const ASK = {
   regenerate: {
     title: "Generate again from the current assignments?",
-    note: "People, quantities and rates are read again. Quantities and rates you typed here will be replaced. The names at the top and the remarks stay.",
+    note: "People, exams and courses are read again. What you typed and saved stays, unless that person or course is no longer assigned.",
     button: "Generate again",
   },
   publish: {
     title: "Publish the কার্যবিবরণী?",
-    note: "Everyone who had a duty in this examination will be notified and can download it, including all payment amounts. A published version cannot be changed. A correction becomes a new version.",
+    note: "Everyone who had a duty in this examination will be notified and can download it. A published version cannot be changed. A correction becomes a new version.",
     button: "Publish document",
   },
 };
@@ -157,6 +187,7 @@ export default function ProceedingsPanel({ committee }) {
   const canEdit = committee.permissions.isCommitteeChairman && committee.status !== "inactive";
   const base = `/api/committees/${committee._id}/proceedings`;
   const [data, setData] = useState(null);
+  const [semester, setSemester] = useState(committee.semester);
   const [viewing, setViewing] = useState(null);
   const [asking, setAsking] = useState(null);
   const [dirty, setDirty] = useState(false);
@@ -195,13 +226,32 @@ export default function ProceedingsPanel({ committee }) {
   }
 
   if (!data) return error ? <ErrorBanner>{error}</ErrorBanner> : <EmptyNote>Loading…</EmptyNote>;
-  const { current, published, progress } = data;
-  const generate = () => run(() => api.post(base), "Document generated. Check it below.");
+  const { current, published, progress } = data.find((row) => row.semester === semester);
+  const generate = () => run(() => api.post(base, { semester }), "Document generated. Check it below.");
   const step = (name, message) =>
     run(() => api.post(`${base}/${current._id}/${name}`, { revision: current.revision }), message);
 
   return (
     <div>
+      <div role="group" aria-label="Semester" className="mb-6 flex flex-wrap gap-2">
+        {data.map((row) => (
+          <button
+            key={row.semester}
+            type="button"
+            aria-pressed={row.semester === semester}
+            // Unsaved typing would be lost by leaving the semester.
+            disabled={busy || (dirty && row.semester !== semester)}
+            onClick={() => {
+              setSemester(row.semester);
+              setError("");
+              setNotice("");
+            }}
+            className={row.semester === semester ? primaryButtonClass : ghostButtonClass}
+          >
+            Semester {row.semester}
+          </button>
+        ))}
+      </div>
       <ErrorBanner>{error}</ErrorBanner>
       {notice && (
         <p role="status" className="mb-4 text-sm text-[#b7ecc6]">
@@ -222,7 +272,7 @@ export default function ProceedingsPanel({ committee }) {
           <p className="mb-3 text-[15px] text-[#b9b9c2]">
             {published.length > 0
               ? "The document is published. Generate a new version only if something needs correcting."
-              : "Creates a draft from the examiners, tabulators and published routines of this committee. Only you can see it until you publish it."}
+              : "Creates a draft from the examiners, tabulators and published routines of this semester. Only you can see it until you publish it."}
           </p>
           <button type="button" onClick={generate} disabled={busy} className={primaryButtonClass}>
             {busy ? "Generating…" : published.length > 0 ? "Generate new version" : "Generate কার্যবিবরণী"}
@@ -277,7 +327,7 @@ export default function ProceedingsPanel({ committee }) {
             </p>
           )}
 
-          <Section title="Details and payments">
+          <Section title="Details">
             <Editor
               key={`${current._id}-${current.revision}`}
               doc={current}
@@ -287,7 +337,7 @@ export default function ProceedingsPanel({ committee }) {
             />
           </Section>
           <Section title="Preview">
-            <PdfViewer id={current._id} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-draft.pdf`} />
+            <PdfViewer id={current._id} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-semester-${semester}-draft.pdf`} />
           </Section>
         </>
       )}
@@ -309,7 +359,7 @@ export default function ProceedingsPanel({ committee }) {
 
       {viewing && (
         <Modal wide title={`কার্যবিবরণী, version ${viewing.version}`} onClose={() => setViewing(null)}>
-          <PdfViewer id={viewing._id} filename={`proceedings-batch-${viewing.batch}-v${viewing.version}.pdf`} />
+          <PdfViewer id={viewing._id} filename={`proceedings-batch-${viewing.batch}-semester-${viewing.semester}-v${viewing.version}.pdf`} />
         </Modal>
       )}
       {asking && (

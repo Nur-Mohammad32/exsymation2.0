@@ -1,125 +1,188 @@
 import crypto from "crypto";
 
-import { DUTIES } from "../config/duties.js";
+import { SECTIONS } from "../config/proceedingsLayout.js";
 import ExamCommittee from "../models/examCommittee.model.js";
 import Proceedings from "../models/proceedings.model.js";
 import Routine from "../models/routine.model.js";
 import { isCommitteeChairman, isCommitteeMember, isDepartmentChairman } from "./committee.service.js";
 import { httpError, objectId } from "./committeeEligibility.js";
-import { listAssignments } from "./examAssignment.service.js";
+import { listAssignments, semestersOf } from "./examAssignment.service.js";
 import { renderProceedings } from "./proceedingsPdf.js";
-import { getRates } from "./paymentRate.service.js";
 import { notify } from "./notification.service.js";
-import { scope, shape } from "./routine.service.js";
+import { shape } from "./routine.service.js";
 
-// Reads the examination exactly as it is stored now.
-async function collect(committeeId) {
+// Reads one semester of the examination exactly as it is stored now.
+async function collect(committeeId, semester) {
   const committee = await ExamCommittee.findById(committeeId)
     .populate("chairman member1 member2 tabulator1 tabulator2", "name")
     .populate("session", "session batch student_number");
   const [assignments, routines] = await Promise.all([
     listAssignments(committee),
-    Routine.find(scope({ session: committee.session._id, semester: committee.semester }))
+    Routine.find({ session: committee.session._id, semester })
       .sort({ startsAt: 1 })
       .populate("course", "course_code course_name")
       .populate("invigilators", "name")
       .lean(),
   ]);
-  return { committee, assignments, routines };
+  return {
+    committee,
+    semester,
+    assignments: assignments.filter((row) => row.semester === semester),
+    routines,
+  };
 }
 
-function buildDocument({ committee, assignments, routines }) {
-  const students = committee.session.student_number;
-  const published = routines.filter((row) => row.status !== "draft");
-  const person = (doc) => (doc ? { teacher: String(doc._id), name: doc.name } : null);
+function minutesOf(exam) {
+  if (!exam.startTime || !exam.endTime) return null;
+  const [from, to] = [exam.startTime, exam.endTime].map((time) => {
+    const [hours, minutes] = time.split(":").map(Number);
+    return hours * 60 + minutes;
+  });
+  return to - from;
+}
 
+const DAY_WORDS = ["", "একদিন", "দুইদিন", "তিনদিন", "চারদিন", "পাঁচদিন", "ছয়দিন", "সাতদিন"];
+
+// "একদিন 6 ঘণ্টা", or "দুইদিন 6 × 2 = 12 ঘণ্টা". Empty when a time is missing, so the
+// chairman is asked for it.
+function practicalTime(exams) {
+  const minutes = exams.map(minutesOf);
+  if (minutes.includes(null)) return "";
+  const hours = (value) => String(Math.round((value / 60) * 100) / 100);
+  const total = minutes.reduce((sum, value) => sum + value, 0);
+  const days = new Set(exams.map((exam) => exam.day)).size;
+  const dayText = DAY_WORDS[days] || `${days} দিন`;
+  const even = minutes.every((value) => value === minutes[0]);
+  if (exams.length === 1 || !even) return `${dayText} ${hours(total)} ঘণ্টা`;
+  return `${dayText} ${hours(minutes[0])} × ${exams.length} = ${hours(total)} ঘণ্টা`;
+}
+
+function buildDocument({ committee, semester, assignments, routines }) {
+  const published = routines.filter((row) => row.status !== "draft");
+  const names = (people) => people.filter(Boolean).map((person) => person.name);
   const snapshot = {
     batch: committee.session.batch,
     session: committee.session.session,
-    semester: committee.semester,
-    students,
-    chairman: committee.chairman?.name,
-    internalMembers: [committee.member1?.name, committee.member2?.name].filter(Boolean),
-    external: committee.external
-      ? { name: committee.external.name, institution: committee.external.institution || "" }
-      : null,
-    tabulators: [committee.tabulator1?.name, committee.tabulator2?.name].filter(Boolean),
+    semester,
+    students: committee.session.student_number,
+    members: names([committee.chairman, committee.member1, committee.member2]),
+    external: committee.external?.name || null,
+    tabulators: names([committee.tabulator1, committee.tabulator2]),
     courses: assignments.map((row) => ({
-      semester: row.semester,
       code: row.course.course_code,
       name: row.course.course_name,
       type: row.course.course_type,
-      first: row.firstExaminers.map((teacher) => teacher.name),
+      credit: row.course.course_credit,
+      first: names(row.firstExaminers),
       second: row.secondExaminer?.name || null,
       third: row.thirdExaminer?.teacher.name || null,
-      thirdCount: row.thirdExaminer?.studentCount ?? null,
     })),
     exams: published.map(shape).map((row) => ({
       kind: row.kind || "theory",
       code: row.course?.course_code || "",
-      name: row.course?.course_name || "",
       day: row.day,
       startTime: row.startTime,
       endTime: row.endTime,
-      invigilators: row.invigilators.map((teacher) => teacher.name),
+      invigilators: names(row.invigilators),
     })),
   };
-
-  // `counts` holds the quantity for each unit the duty can be paid by.
-  const duties = [];
-  const add = (duty, who, detail, counts) => {
-    if (who) duties.push({ duty, ...who, detail, counts });
-  };
-  const flat = { person: 1, student: students };
-  add("committeeChairman", person(committee.chairman), "", flat);
-  add("internalMember", person(committee.member1), "", flat);
-  add("internalMember", person(committee.member2), "", flat);
-  if (committee.external) {
-    const { name, institution } = committee.external;
-    add("externalMember", { teacher: null, name }, institution || "", flat);
-  }
-  for (const row of assignments) {
-    const code = row.course.course_code;
-    // Who marked how many scripts is unknown when a course is taught jointly.
-    const joint = row.firstExaminers.length > 1;
-    for (const teacher of row.firstExaminers) {
-      add("firstExaminer", person(teacher), code, { course: 1, student: joint ? null : students });
-    }
-    add("secondExaminer", person(row.secondExaminer), code, { course: 1, student: students });
-    add("thirdExaminer", person(row.thirdExaminer?.teacher), code, {
-      course: 1,
-      student: row.thirdExaminer?.studentCount ?? null,
-    });
-  }
-  add("tabulator", person(committee.tabulator1), "", flat);
-  add("tabulator", person(committee.tabulator2), "", flat);
-  for (const kind of ["theory", "lab"]) {
-    const byTeacher = new Map();
-    for (const exam of published.filter((row) => (row.kind || "theory") === kind)) {
-      for (const teacher of exam.invigilators) {
-        const id = String(teacher._id);
-        if (!byTeacher.has(id)) byTeacher.set(id, { teacher, codes: [] });
-        byTeacher.get(id).codes.push(exam.course?.course_code || "");
-      }
-    }
-    for (const { teacher, codes } of byTeacher.values()) {
-      add(`${kind}Invigilator`, person(teacher), codes.join(", "), { exam: codes.length });
-    }
-  }
-
+  // Everyone with a duty in this semester's examination, on the document or not.
+  const involved = [
+    committee.chairman,
+    committee.member1,
+    committee.member2,
+    committee.tabulator1,
+    committee.tabulator2,
+    ...assignments.flatMap((row) => [
+      ...row.firstExaminers,
+      row.secondExaminer,
+      row.thirdExaminer?.teacher,
+    ]),
+    ...published.flatMap((row) => row.invigilators),
+  ];
+  const recipients = [...new Set(involved.filter(Boolean).map((teacher) => String(teacher._id)))];
   const sourceHash = crypto
     .createHash("sha256")
-    .update(JSON.stringify({ snapshot, duties }))
+    .update(JSON.stringify({ snapshot, recipients }))
     .digest("hex");
-  const recipients = [...new Set(duties.map((row) => row.teacher).filter(Boolean))];
-  return { snapshot, duties, sourceHash, recipients };
+  return { snapshot, sourceHash, recipients };
+}
+
+// What the document says before the chairman types anything.
+function defaultsOf(snapshot) {
+  const committee = [...snapshot.members, snapshot.external].filter(Boolean);
+  const viva = snapshot.courses.some((course) => course.type === "Viva-Voce");
+
+  const practical = new Map();
+  for (const exam of snapshot.exams.filter((row) => row.kind === "lab")) {
+    for (const name of exam.invigilators) {
+      const key = JSON.stringify([exam.code, name]);
+      if (!practical.has(key)) practical.set(key, { course: exam.code, name, exams: [] });
+      practical.get(key).exams.push(exam);
+    }
+  }
+
+  return {
+    vivaCount: viva ? String(snapshot.students) : "",
+    sections: {
+      moderators: committee.map((name) => ({ name })),
+      stencils: committee.map((name) => ({ name, number: "" })),
+      tabulators: snapshot.tabulators.map((name) => ({ name })),
+      practical: [...practical.values()]
+        .sort((a, b) => a.course.localeCompare(b.course))
+        .map(({ course, name, exams }) => ({ course, name, time: practicalTime(exams) })),
+      viva: viva
+        ? [
+            ...snapshot.members.map((name) => ({ name, role: "শিক্ষক" })),
+            ...(snapshot.external ? [{ name: snapshot.external, role: "বহিঃস্থ সদস্য" }] : []),
+          ]
+        : [],
+      labCourses: snapshot.courses
+        .filter((course) => course.type === "Lab")
+        .flatMap((course) =>
+          course.first.map((name) => ({
+            course: course.code,
+            credit: course.credit.toFixed(1),
+            name,
+            // How joint teachers divided the students is not recorded.
+            students: course.first.length > 1 ? "" : String(snapshot.students),
+          }))
+        ),
+      fieldReports: [],
+      misc: [],
+    },
+  };
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Fresh values, but keeping whatever the chairman typed into the earlier document.
+function carryOver(fresh, previous) {
+  if (!previous) return fresh;
+  const old = defaultsOf(previous.snapshot);
+  const sections = {};
+  for (const { key, open, columns } of SECTIONS) {
+    const typed = previous.sections[key];
+    if (open) {
+      sections[key] = same(typed, old.sections[key]) ? fresh.sections[key] : typed;
+      continue;
+    }
+    const fixed = columns.filter((column) => column.fixed).map((column) => column.key);
+    const match = (rows, row) => rows.find((item) => fixed.every((name) => item[name] === row[name]));
+    sections[key] = fresh.sections[key].map((row) => {
+      const was = match(typed, row);
+      return was && !same(was, match(old.sections[key], row)) ? was : row;
+    });
+  }
+  const vivaCount = previous.vivaCount === old.vivaCount ? fresh.vivaCount : previous.vivaCount;
+  return { sections, vivaCount };
 }
 
 // What still has to happen in the examination itself.
 function examProblems({ committee, assignments, routines }) {
   const problems = [];
   const graded = assignments.filter((row) => row.course.course_type !== "Viva-Voce");
-  if (graded.length === 0) problems.push("No courses are listed for these semesters");
+  if (graded.length === 0) problems.push("No courses are listed for this semester");
   for (const row of graded.filter((item) => !item.complete)) {
     problems.push(`${row.course.course_code} needs a first and second examiner`);
   }
@@ -141,17 +204,18 @@ function documentProblems(doc) {
   const problems = [];
   if (!doc.university) problems.push("Enter the university name");
   if (!doc.department) problems.push("Enter the department name");
-  const missing = (field) => doc.lines.filter((line) => line[field] === null || line[field] === undefined);
-  const labels = [...new Set(missing("rate").map((line) => DUTIES[line.duty].label))];
-  if (labels.length > 0) problems.push(`Enter a rate for: ${labels.join(", ")}`);
-  for (const line of missing("quantity")) {
-    problems.push(`Enter the quantity for ${line.name}, ${DUTIES[line.duty].label} ${line.detail}`.trim());
+  for (const { key, label, columns } of SECTIONS) {
+    for (const column of columns.filter((item) => !item.optional)) {
+      const empty = doc.sections[key].filter((row) => !row[column.key]).length;
+      if (empty > 0) problems.push(`${label}: fill in ${column.title} (${empty} empty)`);
+    }
   }
+  if (doc.sections.viva.length > 0 && !doc.vivaCount) problems.push("Viva: enter the number of examinees");
   return problems;
 }
 
 async function problemsOf(doc) {
-  const source = await collect(doc.committee);
+  const source = await collect(doc.committee, doc.semester);
   const problems = [...examProblems(source), ...documentProblems(doc)];
   if (buildDocument(source).sourceHash !== doc.sourceHash) {
     problems.unshift("The committee's assignments or routines have changed. Generate the document again.");
@@ -159,40 +223,45 @@ async function problemsOf(doc) {
   return problems;
 }
 
-// Creates the document, or refreshes the open one from the current assignments.
-async function generate(committeeId) {
-  const [source, rates, open, last] = await Promise.all([
-    collect(committeeId),
-    getRates(),
-    Proceedings.findOne({ committee: committeeId, open: true }),
-    Proceedings.findOne({ committee: committeeId }).sort({ version: -1 }).select("version").lean(),
+// Creates the semester's document, or refreshes the open one from the current assignments.
+async function generate(committee, semester) {
+  if (!semestersOf(committee).includes(semester)) {
+    throw httpError("This semester does not belong to the committee");
+  }
+  const key = { committee: committee._id, semester };
+  const [source, open, last] = await Promise.all([
+    collect(committee._id, semester),
+    Proceedings.findOne({ ...key, open: true }).lean(),
+    Proceedings.findOne(key).sort({ version: -1 }).lean(),
   ]);
-  const { snapshot, duties, sourceHash, recipients } = buildDocument(source);
-  const rateOf = new Map(rates.map((row) => [row.duty, row]));
-  const lines = duties.map(({ counts, ...line }) => {
-    const { unit, rate } = rateOf.get(line.duty);
-    return { ...line, unit, rate, quantity: counts[unit] ?? null };
-  });
-  const values = { snapshot, sourceHash, lines, recipients, status: "draft", verifiedAt: null };
+  const built = buildDocument(source);
+  const values = {
+    ...built,
+    ...carryOver(defaultsOf(built.snapshot), open || last),
+    status: "draft",
+    verifiedAt: null,
+  };
 
   if (open) {
     const updated = await Proceedings.findOneAndUpdate(
-      { _id: open._id, open: true },
+      { _id: open._id, open: true, revision: open.revision },
       { $set: values, $inc: { revision: 1 } },
       { returnDocument: "after", runValidators: true }
     );
     if (updated) return updated;
-    throw httpError("The document was just published. Reload the page.", 409);
+    throw httpError("The document was just changed. Reload the page.", 409);
   }
   // Start from the names used last time, so they are typed only once.
-  const recent = await Proceedings.findOne({ university: { $ne: "" }, department: { $ne: "" } })
-    .sort({ updatedAt: -1 })
-    .select("university department")
-    .lean();
+  const recent =
+    last ||
+    (await Proceedings.findOne({ university: { $ne: "" }, department: { $ne: "" } })
+      .sort({ updatedAt: -1 })
+      .select("university department")
+      .lean());
   try {
     return await Proceedings.create({
       ...values,
-      committee: committeeId,
+      ...key,
       version: (last?.version || 0) + 1,
       university: recent?.university || "",
       department: recent?.department || "",
@@ -224,24 +293,37 @@ async function transition(doc, status, set) {
   return updated;
 }
 
+// Takes the typed cells only. Fixed cells and fixed row counts stay as stored.
+function applyEdit(stored, input) {
+  const sections = {};
+  for (const { key, label, open, columns } of SECTIONS) {
+    const rows = input[key];
+    if (!open && rows.length !== stored[key].length) {
+      throw httpError(`${label}: rows cannot be added or removed here`);
+    }
+    const next = rows.map((row, i) =>
+      Object.fromEntries(
+        columns.map((column) => [
+          column.key,
+          column.fixed ? stored[key][i][column.key] : row[column.key] || "",
+        ])
+      )
+    );
+    // Rows left completely empty are dropped.
+    sections[key] = open ? next.filter((row) => Object.values(row).some(Boolean)) : next;
+  }
+  return sections;
+}
+
 // Any edit sends a verified document back to draft.
 async function edit(committeeId, id, input) {
   const doc = await findOpen(committeeId, id, input.revision);
-  const changes = new Map(input.lines.map((line) => [line._id, line]));
-  const lines = doc.lines.map((line) => {
-    const change = changes.get(String(line._id));
-    changes.delete(String(line._id));
-    return change
-      ? { ...line.toObject(), quantity: change.quantity, rate: change.rate }
-      : line.toObject();
-  });
-  if (changes.size > 0) throw httpError("Unknown payment line");
-  const { university, department, remarks } = input;
+  const { university, department, vivaCount } = input;
   return transition(doc, doc.status, {
-    lines,
+    sections: applyEdit(doc.sections, input.sections),
     university,
     department,
-    remarks,
+    vivaCount,
     status: "draft",
     verifiedAt: null,
   });
@@ -274,7 +356,7 @@ async function publish(committeeId, id, revision, actorId) {
     from: actorId,
     to: updated.recipients,
     title: "কার্যবিবরণী published",
-    body: `The কার্যবিবরণী for batch ${updated.snapshot.batch}, Semesters ${updated.snapshot.semester} & ${updated.snapshot.semester + 1} is ready to view and download.`,
+    body: `The কার্যবিবরণী for batch ${updated.snapshot.batch}, Semester ${updated.semester} is ready to view and download.`,
     link: "/documents",
   });
   return updated;

@@ -1,21 +1,5 @@
 import mongoose from "mongoose";
 
-import { DUTY_KEYS, UNIT_KEYS } from "../config/duties.js";
-
-// One person's one duty. Kept as separate rows so individual bills can be built
-// from a published document later.
-const lineSchema = new mongoose.Schema({
-  duty: { type: String, enum: DUTY_KEYS, required: true },
-  // null for the external member, who has no account.
-  teacher: { type: mongoose.Schema.Types.ObjectId, ref: "Teacher", default: null },
-  name: { type: String, required: true },
-  detail: { type: String, default: "" },
-  unit: { type: String, enum: UNIT_KEYS, required: true },
-  // null means the chairman still has to enter it.
-  quantity: { type: Number, min: 0, default: null },
-  rate: { type: Number, min: 0, default: null },
-});
-
 const proceedingsSchema = new mongoose.Schema(
   {
     committee: {
@@ -24,20 +8,23 @@ const proceedingsSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // Each of the committee's two semesters has its own document.
+    semester: { type: Number, required: true, min: 1, max: 10 },
     version: { type: Number, required: true },
     status: { type: String, enum: ["draft", "verified", "published"], default: "draft" },
-    // True until published. The unique index below allows one open document per committee.
+    // True until published. The unique index below allows one open document per semester.
     open: { type: Boolean, default: true },
     // Goes up with every change, so nobody verifies something they have not seen.
     revision: { type: Number, default: 1 },
     university: { type: String, trim: true, maxlength: 200, default: "" },
     department: { type: String, trim: true, maxlength: 200, default: "" },
-    remarks: { type: String, trim: true, maxlength: 3000, default: "" },
     // Copy of the batch, members, courses and exams when generated.
     snapshot: { type: mongoose.Schema.Types.Mixed, required: true },
     // Fingerprint of the assignments it was generated from.
     sourceHash: { type: String, required: true },
-    lines: { type: [lineSchema], default: [] },
+    // Rows of each section, by the keys in config/proceedingsLayout.js.
+    sections: { type: mongoose.Schema.Types.Mixed, required: true },
+    vivaCount: { type: String, trim: true, maxlength: 10, default: "" },
     recipients: [{ type: mongoose.Schema.Types.ObjectId, ref: "Teacher", index: true }],
     verifiedAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
@@ -47,9 +34,9 @@ const proceedingsSchema = new mongoose.Schema(
   { timestamps: true, minimize: false }
 );
 
-proceedingsSchema.index({ committee: 1, version: 1 }, { unique: true });
+proceedingsSchema.index({ committee: 1, semester: 1, version: 1 }, { unique: true });
 proceedingsSchema.index(
-  { committee: 1, open: 1 },
+  { committee: 1, semester: 1, open: 1 },
   { unique: true, partialFilterExpression: { open: true } }
 );
 

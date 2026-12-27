@@ -1,40 +1,15 @@
 import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 
-import { DUTIES, UNITS } from "../config/duties.js";
+import { SECTIONS, bangla, termTitle } from "../config/proceedingsLayout.js";
 import { wallClock } from "../utils/timezone.js";
 
 // Hind Siliguri covers both Bangla and Latin text (licence: assets/fonts/OFL.txt).
 const font = (name) => fileURLToPath(new URL(`../assets/fonts/${name}.ttf`, import.meta.url));
-const REGULAR = font("HindSiliguri-Regular");
-const BOLD = font("HindSiliguri-Bold");
-const MARGIN = 45;
-const LEVELS = {
-  1: "Honours 1st Year",
-  3: "Honours 2nd Year",
-  5: "Honours 3rd Year",
-  7: "Honours 4th Year",
-  9: "Masters",
-};
-
-// Whole paisa, so totals never pick up floating-point errors.
-const paisa = (line) =>
-  line.rate === null || line.quantity === null ? null : Math.round(line.rate * line.quantity * 100);
-const money = (value) =>
-  value === null
-    ? "Not set"
-    : (value / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sum = (lines) => lines.reduce((total, line) => total + (paisa(line) ?? 0), 0);
-
-function groupBy(items, keyOf) {
-  const groups = new Map();
-  for (const item of items) {
-    const key = keyOf(item);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return [...groups.values()];
-}
+const MARGIN = 40;
+const NUMBER_SHARE = 0.14;
+const NAVY = "#12304d";
+const LINE = "#8fa3bd";
 
 function renderProceedings(doc) {
   const { snapshot } = doc;
@@ -43,7 +18,7 @@ function renderProceedings(doc) {
     size: "A4",
     margin: MARGIN,
     bufferPages: true,
-    info: { Title: `কার্যবিবরণী - Batch ${snapshot.batch}` },
+    info: { Title: `কার্যবিবরণী - Batch ${snapshot.batch}, Semester ${snapshot.semester}` },
   });
   const chunks = [];
   const finished = new Promise((resolve, reject) => {
@@ -51,147 +26,109 @@ function renderProceedings(doc) {
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
   });
-  pdf.registerFont("regular", REGULAR).registerFont("bold", BOLD);
+  pdf.registerFont("regular", font("HindSiliguri-Regular"));
+  pdf.registerFont("bold", font("HindSiliguri-Bold"));
 
   const width = pdf.page.width - MARGIN * 2;
-  const bottom = pdf.page.height - MARGIN - 20;
-  const ensure = (height) => {
-    if (pdf.y + height > bottom) pdf.addPage();
-  };
+  const right = MARGIN + width;
+  const bottom = pdf.page.height - MARGIN - 14;
+  const rule = (y, color, weight) =>
+    pdf.moveTo(MARGIN, y).lineTo(right, y).lineWidth(weight).strokeColor(color).stroke();
 
-  function heading(text) {
-    ensure(70);
-    pdf.moveDown(0.7).font("bold").fontSize(12).text(text, MARGIN, pdf.y, { width }).moveDown(0.2);
-  }
-
-  // columns: [title, share of the width, align]
   function table(columns, rows) {
-    const sizes = columns.map(([, share]) => share * width);
-    const titles = columns.map(([title]) => title);
-    const drawRow = (cells, bold, isHeader = false) => {
-      pdf.font(bold ? "bold" : "regular").fontSize(9);
-      const heights = cells.map((cell, i) => pdf.heightOfString(String(cell), { width: sizes[i] - 8 }));
-      const height = Math.max(...heights) + 6;
+    const sizes = columns.map((column) => column.share * width);
+    const drawRow = (cells, header) => {
+      const face = () => pdf.font(header ? "bold" : "regular").fontSize(9);
+      face();
+      const heights = cells.map((cell, i) => pdf.heightOfString(cell || " ", { width: sizes[i] - 10 }));
+      const height = Math.max(...heights) + 2;
       if (pdf.y + height > bottom) {
         pdf.addPage();
-        if (!isHeader) drawRow(titles, true, true);
-        pdf.font(bold ? "bold" : "regular").fontSize(9);
+        if (!header) drawRow(columns.map((column) => column.title), true);
+        face();
       }
       const top = pdf.y;
       let x = MARGIN;
       cells.forEach((cell, i) => {
-        pdf.rect(x, top, sizes[i], height).lineWidth(0.5).strokeColor("#999999").stroke();
-        pdf
-          .fillColor("#000000")
-          .text(String(cell), x + 4, top + 3, { width: sizes[i] - 8, align: columns[i][2] || "left" });
+        pdf.rect(x, top, sizes[i], height).lineWidth(0.7).strokeColor(LINE);
+        if (header) pdf.fillAndStroke("#f0f4f9", LINE);
+        else pdf.stroke();
+        pdf.fillColor(header ? NAVY : "#111111").text(cell, x + 5, top + 1.5, {
+          width: sizes[i] - 10,
+          align: columns[i].center ? "center" : "left",
+        });
         x += sizes[i];
       });
       pdf.x = MARGIN;
       pdf.y = top + height;
     };
-    drawRow(titles, true, true);
-    for (const row of rows) drawRow(row.cells || row, Boolean(row.bold));
+    drawRow(columns.map((column) => column.title), true);
+    for (const row of rows) drawRow(row, false);
   }
 
-  const semesters = `${snapshot.semester} & ${snapshot.semester + 1}`;
   const center = { width, align: "center" };
-  pdf.font("bold").fontSize(15).text(doc.university || "University name not entered", center);
-  pdf.font("regular").fontSize(12).text(doc.department || "Department name not entered", center);
-  pdf.moveDown(0.4).font("bold").fontSize(20).text("কার্যবিবরণী", center);
-  pdf.font("regular").fontSize(10).text("Official Examination Statement", center);
+  pdf.fillColor(NAVY).font("bold").fontSize(17).text("কার্যবিবরণী", center);
+  pdf.fillColor("#4a5b6e").font("regular").fontSize(10);
+  if (doc.department) pdf.text(doc.department, center);
+  if (doc.university) pdf.text(doc.university, center);
+  pdf.text(`${termTitle(snapshot.semester)} | সেশন: ${bangla(snapshot.session)}`, center);
+  rule(pdf.y + 2, NAVY, 1.2);
+  pdf.y += 5;
 
-  heading("Examination");
-  table(
-    [["Batch", 0.15], ["Session", 0.2], ["Academic level", 0.25], ["Semesters", 0.2], ["Students", 0.2]],
-    [[snapshot.batch, snapshot.session, LEVELS[snapshot.semester] || "-", semesters, snapshot.students]]
-  );
+  SECTIONS.forEach((section, index) => {
+    const rows = doc.sections[section.key];
+    // Keep a heading together with the start of its table.
+    if (pdf.y + 60 > bottom) pdf.addPage();
+    pdf.fillColor(NAVY).font("bold").fontSize(10.5);
+    pdf.text(`${bangla(index + 1)}. ${section.title}`, MARGIN, pdf.y + 3, { width });
+    rule(pdf.y, "#c3d0df", 0.7);
+    pdf.y += 3;
+    if (section.key === "viva" && doc.vivaCount) {
+      pdf.fillColor("#111111").font("bold").fontSize(9);
+      pdf.text(`পরীক্ষার্থী সংখ্যা: ${bangla(doc.vivaCount)} জন`, MARGIN, pdf.y, { width });
+      pdf.y += 2;
+    }
+    if (rows.length === 0) {
+      pdf.fillColor("#4a5b6e").font("regular").fontSize(9).text("প্রযোজ্য নয়", MARGIN, pdf.y, { width });
+    } else if (section.list) {
+      pdf.fillColor("#111111").font("regular").fontSize(9);
+      rows.forEach((row, i) => {
+        if (pdf.y + 14 > bottom) pdf.addPage();
+        pdf.text(`${bangla(i + 1)}. ${row.name}`, MARGIN + 8, pdf.y, { width: width - 8 });
+      });
+    } else {
+      // Names and course codes are printed exactly as stored.
+      const cells = (row) =>
+        section.columns.map(({ key }) =>
+          key === "name" || key === "course" ? row[key] : bangla(row[key] ?? "")
+        );
+      const numbered = !section.unnumbered;
+      table(
+        numbered
+          ? [{ title: "ক্রমিক", share: NUMBER_SHARE, center: true }, ...section.columns]
+          : section.columns,
+        rows.map((row, i) => (numbered ? [bangla(i + 1), ...cells(row)] : cells(row)))
+      );
+    }
+    pdf.y += 3;
+  });
 
-  heading("Exam committee");
-  const external = snapshot.external
-    ? [snapshot.external.name, snapshot.external.institution].filter(Boolean).join(", ")
-    : "-";
-  table(
-    [["Position", 0.35], ["Name", 0.65]],
-    [
-      ["Exam Committee Chairman", snapshot.chairman || "-"],
-      ...snapshot.internalMembers.map((name) => ["Internal Member", name]),
-      ["External Member", external],
-      ...snapshot.tabulators.map((name, i) => [`Tabulator ${i + 1}`, name]),
-    ]
-  );
-
-  heading("Examiners");
-  table(
-    [["Course", 0.34], ["First Examiner", 0.22], ["Second Examiner", 0.22], ["Third Examiner", 0.22]],
-    snapshot.courses.map((row) => [
-      `${row.code} ${row.name}`,
-      row.first.join(", ") || "-",
-      row.second || "-",
-      row.third ? `${row.third}${row.thirdCount === null ? "" : ` (${row.thirdCount} scripts)`}` : "-",
-    ])
-  );
-
-  for (const [kind, title] of [["theory", "Theory examinations"], ["lab", "Lab examinations"]]) {
-    const exams = snapshot.exams.filter((row) => row.kind === kind);
-    if (exams.length === 0) continue;
-    heading(title);
-    table(
-      [["Date", 0.13], ["Time", 0.14], ["Course", 0.28], ["Invigilators", 0.45]],
-      exams.map((row) => [
-        row.day,
-        [row.startTime, row.endTime].filter(Boolean).join("-"),
-        `${row.code} ${row.name}`,
-        row.invigilators.join(", "),
-      ])
-    );
+  if (pdf.y + 50 > bottom) pdf.addPage();
+  const signY = pdf.y + 28;
+  const signWidth = width * 0.4;
+  pdf.fillColor("#333333").font("regular").fontSize(9.5);
+  for (const [x, title] of [
+    [MARGIN, "সভাপতি, পরীক্ষা কমিটি"],
+    [right - signWidth, "সদস্য-সচিব / পরীক্ষা নিয়ন্ত্রক"],
+  ]) {
+    pdf.moveTo(x, signY).lineTo(x + signWidth, signY).lineWidth(0.9).strokeColor(NAVY).stroke();
+    pdf.text(title, x, signY + 2, { width: signWidth, align: "center" });
   }
-
-  heading("Payments by person (BDT)");
-  const rows = [];
-  for (const lines of groupBy(doc.lines, (line) => String(line.teacher || `external:${line.name}`))) {
-    lines.forEach((line, i) => {
-      rows.push([
-        i === 0 ? line.name : "",
-        [DUTIES[line.duty].label, line.detail].filter(Boolean).join(": "),
-        line.quantity === null ? "Not set" : `${line.quantity} (${UNITS[line.unit]})`,
-        money(line.rate === null ? null : Math.round(line.rate * 100)),
-        money(paisa(line)),
-      ]);
-    });
-    rows.push({ bold: true, cells: ["", `Total payable to ${lines[0].name}`, "", "", money(sum(lines))] });
-  }
-  table(
-    [["Name", 0.23], ["Responsibility", 0.32], ["Quantity", 0.17], ["Rate", 0.13, "right"], ["Amount", 0.15, "right"]],
-    rows
-  );
-
-  heading("Financial summary (BDT)");
-  table(
-    [["Responsibility", 0.5], ["Entries", 0.2, "right"], ["Amount", 0.3, "right"]],
-    [
-      ...groupBy(doc.lines, (line) => line.duty).map((lines) => [
-        DUTIES[lines[0].duty].label,
-        lines.length,
-        money(sum(lines)),
-      ]),
-      { bold: true, cells: ["Total", doc.lines.length, money(sum(doc.lines))] },
-    ]
-  );
-
-  if (doc.remarks) {
-    heading("Remarks");
-    pdf.font("regular").fontSize(10).text(doc.remarks, MARGIN, pdf.y, { width });
-  }
-
-  ensure(80);
-  pdf.moveDown(3).font("regular").fontSize(10);
-  pdf.text("______________________________", MARGIN, pdf.y, { width });
-  pdf.text(snapshot.chairman || "", { width }).text("Exam Committee Chairman", { width });
 
   const { start, count } = pdf.bufferedPageRange();
   const label = official
-    ? `Version ${doc.version}, published ${wallClock(doc.publishedAt).day}`
-    : `DRAFT, not official. Version ${doc.version}, revision ${doc.revision}`;
+    ? `সংস্করণ ${doc.version}, প্রকাশ ${wallClock(doc.publishedAt).day}`
+    : `খসড়া, চূড়ান্ত নয়। সংস্করণ ${doc.version}.${doc.revision}`;
   for (let i = start; i < start + count; i += 1) {
     pdf.switchToPage(i);
     // Writing below the margin would otherwise add a page.
@@ -200,7 +137,7 @@ function renderProceedings(doc) {
       .font("regular")
       .fontSize(8)
       .fillColor(official ? "#555555" : "#b00020")
-      .text(`${label}. Page ${i + 1} of ${count}`, MARGIN, pdf.page.height - MARGIN, center);
+      .text(bangla(`${label}। পৃষ্ঠা ${i + 1}/${count}`), MARGIN, pdf.page.height - MARGIN + 4, center);
   }
   pdf.end();
   return finished;

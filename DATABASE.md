@@ -128,15 +128,16 @@ New fields on existing collections:
 
 ## **Proceedings (কার্যবিবরণী)**
 
+One document per semester. Its sections follow the department's sample and are listed in server/src/config/proceedingsLayout.js.
+
 | Attribute | Type |
 | :---- | :---- |
-| committee | Exam Committee id |
+| committee, semester | Exam Committee id, 1 to 10 |
 | version, revision | Number |
 | status | draft / verified / published |
-| university, department, remarks | Text |
+| university, department | Text |
+| sections | Rows of each section |
+| vivaCount | Number of viva examinees, as text |
 | snapshot | Copy of the examination when generated |
-| lines | One row per person and duty: teacher, duty, unit, quantity, rate |
 | recipients | Teachers who can open it once published |
 | pdf | The published file |
-
-Individual bills can later be built from the lines of a published document.

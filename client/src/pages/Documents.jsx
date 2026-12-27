@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import api from "../api/client.js";
 import PdfViewer from "../components/committee/PdfViewer.jsx";
 import { Card, EmptyNote, ErrorBanner, formatDate, ghostButtonClass, serverError } from "../components/chairman/ui.jsx";
-import { academicLevel, termLabel } from "../components/chairman/semesterTerms.js";
+import { academicLevel } from "../components/chairman/semesterTerms.js";
 
 export default function Documents() {
   const [rows, setRows] = useState(null);
@@ -36,7 +36,7 @@ export default function Documents() {
               <div>
                 <p className="font-semibold">কার্যবিবরণী · Batch {row.batch}</p>
                 <p className="text-sm text-[#b9b9c2]">
-                  {academicLevel(row.semester)}, {termLabel(row.semester)} · Version {row.version} · {formatDate(row.publishedAt)}
+                  {academicLevel(row.semester)}, Semester {row.semester} · Version {row.version} · {formatDate(row.publishedAt)}
                 </p>
               </div>
               <button type="button" onClick={() => setOpenId(openId === row._id ? null : row._id)} className={ghostButtonClass}>
@@ -45,7 +45,7 @@ export default function Documents() {
             </div>
             {openId === row._id && (
               <div className="mt-4">
-                <PdfViewer id={row._id} filename={`proceedings-batch-${row.batch}-v${row.version}.pdf`} />
+                <PdfViewer id={row._id} filename={`proceedings-batch-${row.batch}-semester-${row.semester}-v${row.version}.pdf`} />
               </div>
             )}
           </Card>

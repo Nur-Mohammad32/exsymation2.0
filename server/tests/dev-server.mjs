@@ -23,6 +23,7 @@ const courses = await Course.create([
   { course_code: "CSE101", course_name: "Structured Programming", course_type: "Theory", course_credit: 3 },
   { course_code: "CSE102", course_name: "Structured Programming Lab", course_type: "Lab", course_credit: 1.5 },
   { course_code: "CSE103", course_name: "Discrete Mathematics", course_type: "Theory", course_credit: 3 },
+  { course_code: "CSE110", course_name: "Viva-Voce", course_type: "Viva-Voce", course_credit: 1 },
 ]);
 await SemesterCourse.create({ semester: 1, course_list: courses.map((course) => course._id) });
 const res = await as(people.head).post(
@@ -40,23 +41,26 @@ const second = await as(people.head).post(
 const base = `/api/committees/${second.body.data._id}`;
 const run = as(people.teacher12);
 await run.put(`${base}/tabulators`, { tabulator1: id("teacher5"), tabulator2: id("teacher6") });
-for (const [i, course] of courses.entries()) {
+for (const [i, course] of courses.slice(0, 3).entries()) {
   const kind = course.course_type.toLowerCase();
   await setCourseTeachers(finished, 1, course, [people.teacher7]);
   await run.put(`${base}/assignments/${course._id}`, {
     secondExaminer: id("teacher8"),
     thirdExaminer: i === 0 ? { teacher: id("teacher9"), studentCount: 6 } : null,
   });
-  await run.post(`${base}/routines/${kind}`, {
-    course: String(course._id),
-    day: `2026-11-0${i + 1}`,
-    startTime: "10:00",
-    endTime: "13:00",
-    invigilators: ["teacher5", "teacher6", "teacher8", "teacher9", "teacher10", "teacher11"].map(id),
-  });
+  // The lab exam takes two days.
+  for (const day of kind === "lab" ? ["2026-11-02", "2026-11-04"] : [`2026-11-0${i + 1}`]) {
+    await run.post(`${base}/routines/${kind}`, {
+      course: String(course._id),
+      day,
+      startTime: "10:00",
+      endTime: "13:00",
+      invigilators: ["teacher5", "teacher6", "teacher8", "teacher9", "teacher10", "teacher11"].map(id),
+    });
+  }
 }
 for (const kind of ["theory", "lab"]) await run.post(`${base}/routines/${kind}/publish`);
-for (const course of courses) await setCourseTeachers(batch, 1, course, [people.teacher7]);
+for (const course of courses.slice(0, 3)) await setCourseTeachers(batch, 1, course, [people.teacher7]);
 const port = process.env.PORT || 3000;
 app.listen(port, (err) => {
   if (err) throw err;

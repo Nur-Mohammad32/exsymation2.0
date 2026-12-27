@@ -18,8 +18,6 @@ const committeeCreateSchema = z.object({
   chairman: objectId,
   member1: objectId,
   member2: objectId,
-  tabulator1: objectId.optional(),
-  tabulator2: objectId.optional(),
   // A committee has exactly four members: chairman, two teachers and one external.
   external: externalSchema,
   session: objectId,
@@ -34,9 +32,7 @@ const committeeCreateSchema = z.object({
 const committeeUpdateSchema = committeeCreateSchema
   .partial()
   .extend({
-    // Explicit null clears an optional slot. The external member can only be replaced.
-    tabulator1: objectId.nullable().optional(),
-    tabulator2: objectId.nullable().optional(),
+    // Tabulators are not accepted here: the Exam Committee Chairman assigns them.
     status: committeeStatus.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {

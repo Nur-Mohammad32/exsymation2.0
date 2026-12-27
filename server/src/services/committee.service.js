@@ -301,6 +301,8 @@ async function changeCommitteeStatus(committeeId, status, actorId) {
 }
 
 export {
+  assertActiveTeachers,
+  assertDistinct,
   TEACHER_SLOTS,
   createCommittee,
   updateCommittee,

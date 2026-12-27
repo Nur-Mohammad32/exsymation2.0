@@ -4,10 +4,14 @@ import { Link } from "react-router-dom";
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import CommitteeOverview from "../components/committee/CommitteeOverview.jsx";
+import ExaminersPanel from "../components/committee/ExaminersPanel.jsx";
 import { EmptyNote, ErrorBanner, inputClass, serverError } from "../components/chairman/ui.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
-const NAV = [{ key: "overview", label: "Overview", Panel: CommitteeOverview }];
+const NAV = [
+  { key: "overview", label: "Overview", Panel: CommitteeOverview },
+  { key: "examiners", label: "Examiners & tabulators", Panel: ExaminersPanel },
+];
 
 export default function CommitteeDashboard() {
   const { user, logout } = useAuth();

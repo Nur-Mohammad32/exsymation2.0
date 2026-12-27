@@ -42,10 +42,10 @@ async function createCommittee(req, res, next) {
   }
 }
 
-// GET /api/committees/eligible-chairmen?session=<batchId> — teachers eligible to chair this batch.
+// GET /api/committees/eligible-chairmen?session=<batchId>&committee=<id being edited, optional>
 async function listEligibleChairmen(req, res, next) {
   try {
-    const result = await getChairmenForBatch(req.query.session);
+    const result = await getChairmenForBatch(req.query.session, req.query.committee || null);
     return res.json(result);
   } catch (err) {
     return next(err);

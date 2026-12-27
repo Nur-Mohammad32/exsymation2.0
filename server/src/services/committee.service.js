@@ -10,7 +10,8 @@ import TeacherCommitteeClaim from "../models/teacherCommitteeClaim.model.js";
 import { writeAudit } from "../utils/audit.js";
 import {
   assertNeverChairedBatch,
-  assertNotChairingElsewhere,
+  MEMBER_SLOTS,
+  assertOnNoOtherCommittee,
   assertTwoSemesterTerm,
   httpError,
   objectId,
@@ -73,19 +74,24 @@ function assertDistinct(ids) {
   }
 }
 
-async function claimChairman(teacherId, committee) {
+const TAKEN = "A selected teacher is already being assigned to another active exam committee";
+
+// Returns true when a new claim was made, false when this committee already had it.
+async function claimTeacher(teacherId, committee) {
   const existing = await TeacherCommitteeClaim.findOne({ teacher: teacherId }).lean();
   if (existing) {
-    if (idOf(existing.committee) === String(committee._id)) return;
+    if (idOf(existing.committee) === String(committee._id)) return false;
     const holder = existing.committee
-      ? await ExamCommittee.findById(existing.committee).select("chairman status").lean()
+      ? await ExamCommittee.findById(existing.committee)
+          .select(`status ${MEMBER_SLOTS.join(" ")}`)
+          .lean()
       : null;
-    const holds = holder && holder.status === "active" && isCommitteeChairman(holder, teacherId);
+    const holds =
+      holder?.status === "active" &&
+      MEMBER_SLOTS.some((slot) => idOf(holder[slot]) === String(teacherId));
     const pending = !holder && Date.now() - existing.createdAt.getTime() < PENDING_CLAIM_MS;
-    if (holds || pending) {
-      throw httpError("This teacher is already being assigned as chairman of another committee", 409);
-    }
-    // Left over from a closed committee, or from when members were claimed as well.
+    if (holds || pending) throw httpError(TAKEN, 409);
+    // Left over from a committee that is closed or that the teacher has left.
     await TeacherCommitteeClaim.deleteOne({ _id: existing._id });
   }
   try {
@@ -97,16 +103,30 @@ async function claimChairman(teacherId, committee) {
       start: committee.start,
       end: committee.end,
     });
+    return true;
   } catch (err) {
-    if (err.code === 11000) {
-      throw httpError("This teacher is already being assigned as chairman of another committee", 409);
-    }
+    if (err.code === 11000) throw httpError(TAKEN, 409);
     throw err;
   }
 }
 
-async function releaseChairman(teacherId, committeeId) {
-  await TeacherCommitteeClaim.deleteOne({ teacher: teacherId, committee: committeeId });
+async function releaseTeachers(teacherIds, committeeId) {
+  if (teacherIds.length === 0) return;
+  await TeacherCommitteeClaim.deleteMany({ teacher: { $in: teacherIds }, committee: committeeId });
+}
+
+// Reserves every teacher, saves, and gives back the new reservations if anything fails.
+async function saveWithClaims(committee, teacherIds) {
+  const claimed = [];
+  try {
+    for (const id of teacherIds) {
+      if (await claimTeacher(id, committee)) claimed.push(id);
+    }
+    await committee.save();
+  } catch (err) {
+    await releaseTeachers(claimed, committee._id);
+    throw err;
+  }
 }
 
 async function assertBatchExists(sessionId) {
@@ -129,7 +149,7 @@ async function createCommittee(input, actorId) {
   if (!(start < end)) throw httpError("Start date must be before the end date");
 
   await assertNeverChairedBatch(chairman, session);
-  await assertNotChairingElsewhere(chairman);
+  await assertOnNoOtherCommittee([chairman, member1, member2]);
   await assertTwoSemesterTerm(session, semester, start, end);
 
   const committee = new ExamCommittee({
@@ -145,13 +165,7 @@ async function createCommittee(input, actorId) {
     end,
     status: "active",
   });
-  await claimChairman(chairman, committee);
-  try {
-    await committee.save();
-  } catch (err) {
-    await releaseChairman(chairman, committee._id);
-    throw err;
-  }
+  await saveWithClaims(committee, [chairman, member1, member2]);
 
   await writeAudit({
     actor: new mongoose.Types.ObjectId(actorId),
@@ -195,7 +209,11 @@ async function updateCommittee(committeeId, input, actorId) {
   const changed = Object.keys(input).filter(
     (field) => input[field] !== undefined && !sameValue(field, doc[field], input[field])
   );
-  const previous = { chairman: doc.chairman, status: doc.status };
+  const previous = {
+    chairman: doc.chairman,
+    status: doc.status,
+    members: MEMBER_SLOTS.map((slot) => String(doc[slot])),
+  };
   const status = input.status ?? doc.status;
   const movesTerm = changed.includes("session") || changed.includes("semester");
   const newChairman = changed.includes("chairman");
@@ -220,6 +238,10 @@ async function updateCommittee(committeeId, input, actorId) {
   }
 
   for (const field of changed) doc[field] = input[field];
+  const members = MEMBER_SLOTS.map((slot) => String(doc[slot]));
+  // Only newcomers are checked, so a committee from before this rule can still be edited.
+  const joining =
+    status !== "active" ? [] : reactivating ? members : members.filter((id) => !previous.members.includes(id));
 
   if (status === "active" && (changed.length > 0 || reactivating)) {
     const teachers = TEACHER_SLOTS.map((slot) => doc[slot]);
@@ -236,7 +258,7 @@ async function updateCommittee(committeeId, input, actorId) {
     else if (changed.includes("session")) {
       await assertNeverChairedBatch(doc.chairman, doc.session, doc._id);
     }
-    if (newChairman || reactivating) await assertNotChairingElsewhere(doc.chairman, doc._id);
+    await assertOnNoOtherCommittee(joining, doc._id);
     if (movesTerm || reactivating || changed.includes("start") || changed.includes("end")) {
       await assertTwoSemesterTerm(doc.session, doc.semester, doc.start, doc.end, doc._id);
     }
@@ -244,15 +266,10 @@ async function updateCommittee(committeeId, input, actorId) {
 
   if (newChairman) doc.pastChairmen.push({ teacher: previous.chairman, replacedAt: new Date() });
 
-  const needsClaim = status === "active" && (newChairman || reactivating);
-  if (needsClaim) await claimChairman(doc.chairman, doc);
-  try {
-    await doc.save();
-  } catch (err) {
-    if (needsClaim) await releaseChairman(doc.chairman, doc._id);
-    throw err;
-  }
-  if (newChairman || status !== "active") await releaseChairman(previous.chairman, doc._id);
+  await saveWithClaims(doc, joining);
+  const leaving =
+    status === "active" ? previous.members.filter((id) => !members.includes(id)) : previous.members;
+  await releaseTeachers(leaving, doc._id);
 
   await writeAudit({
     actor: new mongoose.Types.ObjectId(actorId),
@@ -288,7 +305,7 @@ async function changeCommitteeStatus(committeeId, status, actorId) {
   const from = doc.status;
   doc.status = status;
   await doc.save();
-  await releaseChairman(doc.chairman, doc._id);
+  await releaseTeachers(MEMBER_SLOTS.map((slot) => doc[slot]), doc._id);
   await writeAudit({
     actor: new mongoose.Types.ObjectId(actorId),
     actorType: "teacher",

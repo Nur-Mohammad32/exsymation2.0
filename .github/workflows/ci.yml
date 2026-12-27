@@ -94,6 +94,9 @@ jobs:
                git reset --hard origin/release
                COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose --parallel 1 build
                COMPOSE_BAKE=false DOCKER_BUILDKIT=0 docker compose up -d --no-build --wait --wait-timeout 180
+               docker compose restart nginx
+               sleep 3
+               docker compose exec -T nginx wget -q -O /dev/null http://127.0.0.1/login
                docker compose ps -a
                echo "DEPLOY_OK"'
 

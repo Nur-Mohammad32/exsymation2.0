@@ -32,7 +32,12 @@ export default function Login() {
       if (result.mustChangePassword) {
         navigate("/change-password", { replace: true });
       } else {
-        navigate(location.state?.from || "/", { replace: true });
+        // The chairman always starts on the dashboard. Nobody else can open that page,
+        // so don't send them back to it after someone else signed out there.
+        const from = location.state?.from;
+        const isChairman = result.user.roles?.includes("chairman");
+        const target = isChairman || from === "/chairman" ? "/" : from || "/";
+        navigate(target, { replace: true });
       }
     } catch (err) {
       // Surface field-level details when the API returns them (e.g. bad email format).

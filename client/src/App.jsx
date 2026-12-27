@@ -44,6 +44,12 @@ function AdminPublicOnly({ children }) {
   return children;
 }
 
+// The Department Chairman starts on the chairman dashboard, everyone else on the teacher page.
+function Home() {
+  const { roles } = useAuth();
+  return roles.includes("chairman") ? <Navigate to="/chairman" replace /> : <Dashboard />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -66,15 +72,23 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        {/* Example role-gated page: chairman-only sees this only in UI; API enforces it. */}
         <Route
           path="/"
+          element={
+            <ProtectedRoute>
+              <Home />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/teacher"
           element={
             <ProtectedRoute>
               <Dashboard />
             </ProtectedRoute>
           }
         />
+        {/* Example role-gated page: chairman-only sees this only in UI; API enforces it. */}
         <Route
           path="/chairman"
           element={

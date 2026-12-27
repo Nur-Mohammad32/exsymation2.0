@@ -9,6 +9,7 @@ import AdminLogin from "./pages/AdminLogin.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import ChairmanDashboard from "./pages/ChairmanDashboard.jsx";
+import CommitteeDashboard from "./pages/CommitteeDashboard.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 
@@ -78,6 +79,15 @@ export default function App() {
           element={
             <ProtectedRoute roles={["chairman"]}>
               <ChairmanDashboard />
+            </ProtectedRoute>
+          }
+        />
+        {/* Open to every teacher: the API returns only the committees they belong to. */}
+        <Route
+          path="/committees"
+          element={
+            <ProtectedRoute>
+              <CommitteeDashboard />
             </ProtectedRoute>
           }
         />

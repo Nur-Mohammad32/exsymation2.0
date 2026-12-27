@@ -9,6 +9,16 @@ const externalSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Everyone who stopped being chairman of this committee. Kept so a replaced
+// chairman still counts as having chaired the batch.
+const pastChairmanSchema = new mongoose.Schema(
+  {
+    teacher: { type: mongoose.Schema.Types.ObjectId, ref: "Teacher", required: true },
+    replacedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const examCommitteeSchema = new mongoose.Schema(
   {
     chairman: { type: mongoose.Schema.Types.ObjectId, ref: "Teacher", required: true, index: true },
@@ -22,12 +32,19 @@ const examCommitteeSchema = new mongoose.Schema(
     semester: { type: Number, required: true, min: 1, max: 10 },
     start: { type: Date, required: true },
     end: { type: Date, required: true },
-    status: { type: String, enum: ["active", "inactive"], default: "active", index: true },
+    pastChairmen: { type: [pastChairmanSchema], default: [] },
+    status: {
+      type: String,
+      enum: ["active", "completed", "inactive"],
+      default: "active",
+      index: true,
+    },
   },
   { timestamps: true }
 );
 
 examCommitteeSchema.index({ session: 1, semester: 1, status: 1 });
 examCommitteeSchema.index({ start: 1, end: 1 });
+examCommitteeSchema.index({ "pastChairmen.teacher": 1, session: 1 });
 
 export default mongoose.model("ExamCommittee", examCommitteeSchema);

@@ -8,6 +8,7 @@ export default function Dashboard() {
   const { user, roles, logout, logoutAll } = useAuth();
   const [duties, setDuties] = useState(null);
   const [assignments, setAssignments] = useState(null);
+  const [committees, setCommittees] = useState([]);
 
   // Object-level data comes from /me/* — no teacher id is ever sent for identity.
   useEffect(() => {
@@ -26,6 +27,13 @@ export default function Dashboard() {
         }
       }
     })();
+    // Separate request, so a failure here never hides the duties above.
+    api
+      .get("/api/committees", { params: { mine: true } })
+      .then(({ data }) => {
+        if (!cancelled) setCommittees(data?.data || []);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -66,6 +74,16 @@ export default function Dashboard() {
               className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-center text-base font-semibold text-[#232329]"
             >
               Open chairman dashboard
+            </Link>
+          )}
+          {committees.length > 0 && (
+            <Link
+              to="/committees"
+              className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-center text-base font-semibold text-[#232329]"
+            >
+              {roles.includes("committee-chairman")
+                ? "Manage your exam committee"
+                : "Open exam committees"}
             </Link>
           )}
           <Link

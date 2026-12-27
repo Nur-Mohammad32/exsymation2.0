@@ -10,13 +10,18 @@ const externalSchema = z.object({
   phone: z.string().trim().max(20).optional(),
 });
 
+const committeeStatus = z.enum(["active", "completed", "inactive"]);
+
+const committeeStatusSchema = z.object({ status: committeeStatus });
+
 const committeeCreateSchema = z.object({
   chairman: objectId,
   member1: objectId,
   member2: objectId,
   tabulator1: objectId.optional(),
   tabulator2: objectId.optional(),
-  external: externalSchema.optional(),
+  // A committee has exactly four members: chairman, two teachers and one external.
+  external: externalSchema,
   session: objectId,
   // First semester of a fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
   semester: z.number().int().refine((value) => START_SEMESTERS.includes(value), {
@@ -24,16 +29,15 @@ const committeeCreateSchema = z.object({
   }),
   start: z.string().datetime(),
   end: z.string().datetime(),
-  status: z.enum(["active", "inactive"]).optional(),
 });
 
 const committeeUpdateSchema = committeeCreateSchema
   .partial()
   .extend({
-    // Explicit null clears an optional slot/external member on update.
+    // Explicit null clears an optional slot. The external member can only be replaced.
     tabulator1: objectId.nullable().optional(),
     tabulator2: objectId.nullable().optional(),
-    external: externalSchema.nullable().optional(),
+    status: committeeStatus.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field is required",
@@ -62,6 +66,8 @@ const teachersCreateUnion = z.union([teacherCreateSchema, teachersBulkSchema]);
 export {
   committeeCreateSchema,
   committeeUpdateSchema,
+  committeeStatusSchema,
+  externalSchema,
   chairmanChangeSchema,
   teacherCreateSchema,
   teachersBulkSchema,

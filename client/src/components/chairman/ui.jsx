@@ -25,6 +25,7 @@ export function toDateInput(value) {
 }
 
 export function statusTone(status) {
+  if (status === "completed") return "info";
   return status === "active" ? "success" : "danger";
 }
 

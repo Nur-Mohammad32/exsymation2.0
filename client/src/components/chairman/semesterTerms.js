@@ -28,3 +28,15 @@ export function termLabel(semester) {
 export function overlappingTermStarts(start) {
   return [start - 1, start, start + 1].filter((value) => value >= 1 && value <= 10);
 }
+
+const LEVELS = {
+  1: "Honours 1st Year",
+  3: "Honours 2nd Year",
+  5: "Honours 3rd Year",
+  7: "Honours 4th Year",
+  9: "Masters",
+};
+
+export function academicLevel(semester) {
+  return LEVELS[startOfTerm(semester)] || "—";
+}

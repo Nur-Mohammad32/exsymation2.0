@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { formatDate } from "../components/chairman/ui.jsx";
 
 export default function Dashboard() {
   const { user, roles, logout, logoutAll } = useAuth();
@@ -39,6 +40,9 @@ export default function Dashboard() {
     };
   }, []);
 
+  const today = new Date().setHours(0, 0, 0, 0);
+  const upcoming = (duties || []).filter((duty) => new Date(duty.date) >= today);
+
   return (
     <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
       <section className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 text-center shadow-[0_20px_60px_rgba(0,0,0,0.45)]" aria-label="Welcome">
@@ -66,6 +70,26 @@ export default function Dashboard() {
             ? "Loading your duties…"
             : `${duties.length} invigilation ${duties.length === 1 ? "duty" : "duties"} · ${assignments.length} examiner ${assignments.length === 1 ? "assignment" : "assignments"}`}
         </p>
+
+        {upcoming.length > 0 && (
+          <section className="mb-6 text-left" aria-label="Upcoming invigilation duties">
+            <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
+              Upcoming duties
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {upcoming.map((duty) => (
+                <li key={duty._id} className="rounded-xl border border-[#45454e] bg-[#34333c] px-4 py-3 text-sm">
+                  <p className="font-semibold">
+                    {duty.course?.course_code} · {duty.course?.course_name}
+                  </p>
+                  <p className="text-[#b9b9c2]">
+                    {formatDate(duty.date)}, {duty.time}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div className="flex flex-col gap-3">
           {roles.includes("chairman") && (

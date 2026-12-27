@@ -5,7 +5,7 @@ import Session from "../models/session.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
 import ExamCommittee from "../models/examCommittee.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
-import Routine from "../models/routine.model.js";
+import Routine, { PUBLISHED } from "../models/routine.model.js";
 import SemesterCourse from "../models/semesterCourse.model.js";
 import { termOfSemester } from "../services/committeeEligibility.js";
 import { getRoles } from "../services/roles.service.js";
@@ -117,7 +117,7 @@ async function listTeachers(req, res, next) {
         : [],
       sessionIds.length && ids.length
         ? Routine.aggregate([
-            { $match: { session: { $in: sessionIds }, invigilators: { $in: ids } } },
+            { $match: { ...PUBLISHED, session: { $in: sessionIds }, invigilators: { $in: ids } } },
             { $unwind: "$invigilators" },
             { $match: { invigilators: { $in: ids } } },
             { $group: { _id: "$invigilators", count: { $sum: 1 } } },
@@ -193,7 +193,7 @@ async function getTeacherDetail(req, res, next) {
         .populate("course", "course_code course_name course_type course_credit")
         .populate("session", "session batch")
         .lean(),
-      Routine.find({ invigilators: tid })
+      Routine.find({ ...PUBLISHED, invigilators: tid })
         .sort({ date: 1 })
         .populate("course", "course_code course_name")
         .populate("session", "session batch")
@@ -247,7 +247,7 @@ async function listBatches(req, res, next) {
         : [],
       ids.length
         ? Routine.aggregate([
-            { $match: { session: { $in: ids } } },
+            { $match: { ...PUBLISHED, session: { $in: ids } } },
             { $group: { _id: "$session", count: { $sum: 1 } } },
           ])
         : [],
@@ -326,7 +326,7 @@ async function getBatchDetail(req, res, next) {
         .sort({ createdAt: 1 })
         .populate("course", "course_code course_name course_type course_credit")
         .populate("firstExaminers secondExaminer thirdExaminer.teacher", "name email"),
-      Routine.find({ session: bid, semester })
+      Routine.find({ ...PUBLISHED, session: bid, semester })
         .sort({ date: 1, time: 1 })
         .populate("course", "course_code course_name")
         .populate("invigilators", "name email"),

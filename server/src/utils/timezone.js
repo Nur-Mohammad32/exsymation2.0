@@ -49,4 +49,16 @@ function startOfDayInTZ(date, timeZone = appTimeZone()) {
   return new Date(endOfDayInTZ(date, timeZone).getTime() - 24 * 60 * 60 * 1000 + 1);
 }
 
-export { appTimeZone, endOfDayInTZ, startOfDayInTZ };
+// "2027-01-10" + "10:00" on the university's clock -> UTC instant.
+function zonedDateTime(day, time, timeZone = appTimeZone()) {
+  const guess = new Date(`${day}T${time}:00.000Z`);
+  return new Date(guess.getTime() - tzOffsetMs(guess, timeZone));
+}
+
+// UTC instant -> { day: "2027-01-10", time: "10:00" } on the university's clock.
+function wallClock(date, timeZone = appTimeZone()) {
+  const local = new Date(date.getTime() + tzOffsetMs(date, timeZone)).toISOString();
+  return { day: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
+export { zonedDateTime, wallClock, appTimeZone, endOfDayInTZ, startOfDayInTZ };

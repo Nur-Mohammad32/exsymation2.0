@@ -4,7 +4,7 @@ import Teacher from "../models/teacher.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
 import ExamCommittee from "../models/examCommittee.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
-import Routine from "../models/routine.model.js";
+import Routine, { PUBLISHED } from "../models/routine.model.js";
 import Session from "../models/session.model.js";
 import { startOfDayInTZ } from "../utils/timezone.js";
 
@@ -61,7 +61,7 @@ async function getRoles(teacherId) {
       .lean();
     if (examinerDoc) roles.push("examiner");
 
-    const routineDoc = await Routine.findOne({ session: { $in: sessionIds }, invigilators: tid })
+    const routineDoc = await Routine.findOne({ ...PUBLISHED, session: { $in: sessionIds }, invigilators: tid })
       .select("_id")
       .lean();
     if (routineDoc) roles.push("invigilator");

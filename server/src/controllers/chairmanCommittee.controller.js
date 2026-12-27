@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 import ExamCommittee from "../models/examCommittee.model.js";
-import Routine from "../models/routine.model.js";
+import Routine, { PUBLISHED } from "../models/routine.model.js";
 import Teacher from "../models/teacher.model.js";
 import {
   MAX_SEMESTER,
@@ -162,7 +162,7 @@ async function listChairmanCommittees(req, res, next) {
     const all = rows.map((row) => shapeCommittee(row, now, startOfToday));
 
     const examRows = await Routine.aggregate([
-      { $match: { date: { $gte: startOfToday } } },
+      { $match: { ...PUBLISHED, date: { $gte: startOfToday } } },
       { $group: { _id: { session: "$session", semester: "$semester" }, count: { $sum: 1 } } },
     ]);
     const examCounts = new Map();
@@ -223,6 +223,7 @@ async function getChairmanCommittee(req, res, next) {
     const sessionId = committee.session?._id || committee.session;
     const start = termStart(committee.semester) ?? committee.semester;
     const exams = await Routine.find({
+      ...PUBLISHED,
       session: sessionId,
       semester: { $in: [start, start + 1] },
       date: { $gte: startOfToday },

@@ -5,12 +5,15 @@ import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import CommitteeOverview from "../components/committee/CommitteeOverview.jsx";
 import ExaminersPanel from "../components/committee/ExaminersPanel.jsx";
+import RoutinePanel from "../components/committee/RoutinePanel.jsx";
 import { EmptyNote, ErrorBanner, inputClass, serverError } from "../components/chairman/ui.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
 const NAV = [
   { key: "overview", label: "Overview", Panel: CommitteeOverview },
   { key: "examiners", label: "Examiners & tabulators", Panel: ExaminersPanel },
+  { key: "theory", label: "Theory routine", Panel: RoutinePanel, props: { kind: "theory" } },
+  { key: "lab", label: "Lab routine", Panel: RoutinePanel, props: { kind: "lab" } },
 ];
 
 export default function CommitteeDashboard() {
@@ -46,7 +49,7 @@ export default function CommitteeDashboard() {
   }, [load]);
 
   const committee = committees?.find((row) => row._id === committeeId) || null;
-  const { Panel, label } = NAV.find((item) => item.key === selected);
+  const { Panel, label, props } = NAV.find((item) => item.key === selected);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#232329] text-[#f2f2f4] md:flex-row">
@@ -116,7 +119,7 @@ export default function CommitteeDashboard() {
                     : "This committee is closed. Its records are read-only."}
                 </p>
               )}
-              <Panel key={committee._id} committee={committee} onChanged={load} />
+              <Panel key={`${committee._id}-${selected}`} {...props} committee={committee} onChanged={load} />
             </>
           )}
         </main>

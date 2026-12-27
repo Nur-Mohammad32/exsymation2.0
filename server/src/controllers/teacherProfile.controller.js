@@ -4,7 +4,7 @@ import Teacher from "../models/teacher.model.js";
 import Session from "../models/session.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
 import ExamCommittee from "../models/examCommittee.model.js";
-import Routine from "../models/routine.model.js";
+import Routine, { PUBLISHED } from "../models/routine.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
 import { getRoles } from "../services/roles.service.js";
 import { writeAudit } from "../utils/audit.js";
@@ -254,7 +254,7 @@ async function getCurrentDuties(req, res, next) {
             .lean()
         : [],
       sessionIds.length
-        ? Routine.find({ session: { $in: sessionIds }, invigilators: tid })
+        ? Routine.find({ ...PUBLISHED, session: { $in: sessionIds }, invigilators: tid })
             .populate("course", "course_code course_name")
             .populate("session", "session batch")
             .sort({ date: 1, time: 1 })

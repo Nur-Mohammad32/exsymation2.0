@@ -18,17 +18,14 @@ const courseAssignmentSchema = new mongoose.Schema(
 courseAssignmentSchema.index({ session: 1, semester: 1, course: 1 }, { unique: true });
 
 // Third examiner must differ from first and second examiners of the same course.
-courseAssignmentSchema.pre("validate", function validateThird(next) {
+courseAssignmentSchema.pre("validate", function validateThird() {
   const third = this.thirdExaminer?.teacher;
-  if (!third) return next();
+  if (!third) return;
   const thirdStr = String(third);
   const firstStrs = (this.firstExaminers || []).map(String);
   if (firstStrs.includes(thirdStr) || String(this.secondExaminer) === thirdStr) {
-    return next(
-      new Error("thirdExaminer.teacher must differ from first and second examiners")
-    );
+    throw new Error("thirdExaminer.teacher must differ from first and second examiners");
   }
-  return next();
 });
 
 export default mongoose.model("CourseAssignment", courseAssignmentSchema);

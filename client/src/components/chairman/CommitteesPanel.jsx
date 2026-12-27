@@ -436,12 +436,6 @@ function CommitteeForm({
   const [member2, setMember2] = useState(
     isEdit ? teacherId(committee.member2) : ""
   );
-  const [tabulator1, setTabulator1] = useState(
-    isEdit ? teacherId(committee.tabulator1) : ""
-  );
-  const [tabulator2, setTabulator2] = useState(
-    isEdit ? teacherId(committee.tabulator2) : ""
-  );
   const [externalName, setExternalName] = useState(
     isEdit ? committee.external?.name || "" : ""
   );
@@ -529,7 +523,7 @@ function CommitteeForm({
     if (!member1 || !member2) return "Select both committee members.";
     if (!externalName.trim()) return "Enter the external member's name.";
     if (member1 === member2) return "Committee members must be different teachers.";
-    const selected = [chairman, member1, member2, tabulator1, tabulator2].filter(Boolean);
+    const selected = [chairman, member1, member2].filter(Boolean);
     if (new Set(selected).size !== selected.length) {
       return "Each committee slot must be a different teacher.";
     }
@@ -559,14 +553,6 @@ function CommitteeForm({
         ...(externalPhone.trim() ? { phone: externalPhone.trim() } : {}),
       },
     };
-    if (tabulator1) payload.tabulator1 = tabulator1;
-    if (tabulator2) payload.tabulator2 = tabulator2;
-    if (isEdit) {
-      // Send explicit nulls so optional slots can be cleared.
-      payload.tabulator1 = tabulator1 || null;
-      payload.tabulator2 = tabulator2 || null;
-    }
-
     setBusy(true);
     try {
       if (isEdit) {
@@ -709,7 +695,7 @@ function CommitteeForm({
               required
             >
               <option value="">Select teacher…</option>
-              {optionsFor([member2, tabulator1, tabulator2]).map((teacher) => (
+              {optionsFor([member2]).map((teacher) => (
                 <option key={teacher.id} value={teacher.id}>
                   {teacher.name} — {teacher.email}
                 </option>
@@ -728,43 +714,7 @@ function CommitteeForm({
               required
             >
               <option value="">Select teacher…</option>
-              {optionsFor([member1, tabulator1, tabulator2]).map((teacher) => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.name} — {teacher.email}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-tab1">
-              Tabulator 1 (optional)
-            </label>
-            <select
-              id="cm-tab1"
-              value={tabulator1}
-              onChange={(event) => setTabulator1(event.target.value)}
-              className={inputClass}
-            >
-              <option value="">No tabulator</option>
-              {optionsFor([member1, member2, tabulator2]).map((teacher) => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.name} — {teacher.email}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-tab2">
-              Tabulator 2 (optional)
-            </label>
-            <select
-              id="cm-tab2"
-              value={tabulator2}
-              onChange={(event) => setTabulator2(event.target.value)}
-              className={inputClass}
-            >
-              <option value="">No tabulator</option>
-              {optionsFor([member1, member2, tabulator1]).map((teacher) => (
+              {optionsFor([member1]).map((teacher) => (
                 <option key={teacher.id} value={teacher.id}>
                   {teacher.name} — {teacher.email}
                 </option>

@@ -184,7 +184,8 @@ async function hasExamData(committee) {
     semester: { $in: [committee.semester, committee.semester + 1] },
   };
   const [assignment, routine] = await Promise.all([
-    CourseAssignment.exists(filter),
+    // Course teachers alone belong to the batch, not to the committee.
+    CourseAssignment.exists({ ...filter, secondExaminer: { $exists: true, $ne: null } }),
     Routine.exists(filter),
   ]);
   return Boolean(assignment || routine);
@@ -318,6 +319,8 @@ async function changeCommitteeStatus(committeeId, status, actorId) {
 }
 
 export {
+  assertActiveTeachers,
+  assertDistinct,
   TEACHER_SLOTS,
   createCommittee,
   updateCommittee,

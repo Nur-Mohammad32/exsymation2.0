@@ -1,10 +1,11 @@
 import crypto from "crypto";
+import { isDeepStrictEqual } from "util";
 
 import { SECTIONS } from "../config/proceedingsLayout.js";
 import ExamCommittee from "../models/examCommittee.model.js";
 import Proceedings from "../models/proceedings.model.js";
 import Routine from "../models/routine.model.js";
-import { isCommitteeChairman, isCommitteeMember, isDepartmentChairman } from "./committee.service.js";
+import { assertActiveTeachers, isCommitteeChairman } from "./committee.service.js";
 import { httpError, objectId } from "./committeeEligibility.js";
 import { listAssignments, semestersOf } from "./examAssignment.service.js";
 import { renderProceedings } from "./proceedingsPdf.js";
@@ -59,23 +60,22 @@ function practicalTime(exams) {
 
 function buildDocument({ committee, semester, assignments, routines }) {
   const published = routines.filter((row) => row.status !== "draft");
-  const names = (people) => people.filter(Boolean).map((person) => person.name);
+  const people = (list) =>
+    list.filter(Boolean).map((person) => ({ teacher: String(person._id), name: person.name }));
   const snapshot = {
     batch: committee.session.batch,
     session: committee.session.session,
     semester,
     students: committee.session.student_number,
-    members: names([committee.chairman, committee.member1, committee.member2]),
+    members: people([committee.chairman, committee.member1, committee.member2]),
     external: committee.external?.name || null,
-    tabulators: names([committee.tabulator1, committee.tabulator2]),
+    tabulators: people([committee.tabulator1, committee.tabulator2]),
     courses: assignments.map((row) => ({
       code: row.course.course_code,
       name: row.course.course_name,
       type: row.course.course_type,
       credit: row.course.course_credit,
-      first: names(row.firstExaminers),
-      second: row.secondExaminer?.name || null,
-      third: row.thirdExaminer?.teacher.name || null,
+      teachers: people(row.firstExaminers),
     })),
     exams: published.map(shape).map((row) => ({
       kind: row.kind || "theory",
@@ -83,41 +83,30 @@ function buildDocument({ committee, semester, assignments, routines }) {
       day: row.day,
       startTime: row.startTime,
       endTime: row.endTime,
-      invigilators: names(row.invigilators),
+      invigilators: people(row.invigilators),
     })),
   };
-  // Everyone with a duty in this semester's examination, on the document or not.
-  const involved = [
-    committee.chairman,
-    committee.member1,
-    committee.member2,
-    committee.tabulator1,
-    committee.tabulator2,
-    ...assignments.flatMap((row) => [
-      ...row.firstExaminers,
-      row.secondExaminer,
-      row.thirdExaminer?.teacher,
-    ]),
-    ...published.flatMap((row) => row.invigilators),
-  ];
-  const recipients = [...new Set(involved.filter(Boolean).map((teacher) => String(teacher._id)))];
-  const sourceHash = crypto
-    .createHash("sha256")
-    .update(JSON.stringify({ snapshot, recipients }))
-    .digest("hex");
-  return { snapshot, sourceHash, recipients };
+  const sourceHash = crypto.createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+  return { snapshot, sourceHash };
+}
+
+// Every teacher named in the document, once each, however many duties they have.
+function recipientsOf(sections) {
+  const ids = Object.values(sections).flatMap((rows) => rows.map((row) => row.teacher));
+  return [...new Set(ids.filter(Boolean).map(String))];
 }
 
 // What the document says before the chairman types anything.
 function defaultsOf(snapshot) {
-  const committee = [...snapshot.members, snapshot.external].filter(Boolean);
+  const external = snapshot.external ? [{ teacher: "", name: snapshot.external }] : [];
+  const committee = [...snapshot.members, ...external];
   const viva = snapshot.courses.some((course) => course.type === "Viva-Voce");
 
   const practical = new Map();
   for (const exam of snapshot.exams.filter((row) => row.kind === "lab")) {
-    for (const name of exam.invigilators) {
-      const key = JSON.stringify([exam.code, name]);
-      if (!practical.has(key)) practical.set(key, { course: exam.code, name, exams: [] });
+    for (const person of exam.invigilators) {
+      const key = `${exam.code}|${person.teacher}`;
+      if (!practical.has(key)) practical.set(key, { course: exam.code, person, exams: [] });
       practical.get(key).exams.push(exam);
     }
   }
@@ -125,27 +114,27 @@ function defaultsOf(snapshot) {
   return {
     vivaCount: viva ? String(snapshot.students) : "",
     sections: {
-      moderators: committee.map((name) => ({ name })),
-      stencils: committee.map((name) => ({ name, number: "" })),
-      tabulators: snapshot.tabulators.map((name) => ({ name })),
+      moderators: committee.map((person) => ({ ...person })),
+      stencils: committee.map((person) => ({ ...person, number: "" })),
+      tabulators: snapshot.tabulators.map((person) => ({ ...person })),
       practical: [...practical.values()]
         .sort((a, b) => a.course.localeCompare(b.course))
-        .map(({ course, name, exams }) => ({ course, name, time: practicalTime(exams) })),
+        .map(({ course, person, exams }) => ({ course, ...person, time: practicalTime(exams) })),
       viva: viva
         ? [
-            ...snapshot.members.map((name) => ({ name, role: "শিক্ষক" })),
-            ...(snapshot.external ? [{ name: snapshot.external, role: "বহিঃস্থ সদস্য" }] : []),
+            ...snapshot.members.map((person) => ({ ...person, role: "শিক্ষক" })),
+            ...external.map((person) => ({ ...person, role: "বহিঃস্থ সদস্য" })),
           ]
         : [],
       labCourses: snapshot.courses
         .filter((course) => course.type === "Lab")
         .flatMap((course) =>
-          course.first.map((name) => ({
+          course.teachers.map((person) => ({
             course: course.code,
             credit: course.credit.toFixed(1),
-            name,
+            ...person,
             // How joint teachers divided the students is not recorded.
-            students: course.first.length > 1 ? "" : String(snapshot.students),
+            students: course.teachers.length > 1 ? "" : String(snapshot.students),
           }))
         ),
       fieldReports: [],
@@ -154,24 +143,56 @@ function defaultsOf(snapshot) {
   };
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Documents made before names were linked to accounts hold plain names. They keep what
+// was typed, and people known from the committee are linked by name.
+function upgrade(previous, fresh) {
+  if (typeof (previous.snapshot.tabulators[0] || previous.snapshot.members[0]) !== "string") {
+    return previous;
+  }
+  const known = new Map(
+    Object.values(fresh.sections)
+      .flat()
+      .filter((row) => row.teacher)
+      .map((row) => [row.name, row.teacher])
+  );
+  const link = (name) => ({ teacher: known.get(name) || "", name });
+  const { snapshot } = previous;
+  return {
+    ...previous,
+    snapshot: {
+      ...snapshot,
+      members: snapshot.members.map(link),
+      tabulators: snapshot.tabulators.map(link),
+      courses: snapshot.courses.map((course) => ({ ...course, teachers: course.first.map(link) })),
+      exams: snapshot.exams.map((exam) => ({ ...exam, invigilators: exam.invigilators.map(link) })),
+    },
+    sections: Object.fromEntries(
+      SECTIONS.map(({ key, person }) => [
+        key,
+        previous.sections[key].map((row) => (person ? { ...row, ...link(row.name) } : row)),
+      ])
+    ),
+  };
+}
 
 // Fresh values, but keeping whatever the chairman typed into the earlier document.
-function carryOver(fresh, previous) {
-  if (!previous) return fresh;
+function carryOver(fresh, earlier) {
+  if (!earlier) return fresh;
+  const previous = upgrade(earlier, fresh);
   const old = defaultsOf(previous.snapshot);
   const sections = {};
-  for (const { key, open, columns } of SECTIONS) {
+  for (const { key, open, person, columns } of SECTIONS) {
     const typed = previous.sections[key];
     if (open) {
-      sections[key] = same(typed, old.sections[key]) ? fresh.sections[key] : typed;
+      sections[key] = isDeepStrictEqual(typed, old.sections[key]) ? fresh.sections[key] : typed;
       continue;
     }
     const fixed = columns.filter((column) => column.fixed).map((column) => column.key);
+    if (person) fixed.push("teacher");
     const match = (rows, row) => rows.find((item) => fixed.every((name) => item[name] === row[name]));
     sections[key] = fresh.sections[key].map((row) => {
       const was = match(typed, row);
-      return was && !same(was, match(old.sections[key], row)) ? was : row;
+      return was && !isDeepStrictEqual(was, match(old.sections[key], row)) ? was : row;
     });
   }
   const vivaCount = previous.vivaCount === old.vivaCount ? fresh.vivaCount : previous.vivaCount;
@@ -235,9 +256,11 @@ async function generate(committee, semester) {
     Proceedings.findOne(key).sort({ version: -1 }).lean(),
   ]);
   const built = buildDocument(source);
+  const content = carryOver(defaultsOf(built.snapshot), open || last);
   const values = {
     ...built,
-    ...carryOver(defaultsOf(built.snapshot), open || last),
+    ...content,
+    recipients: recipientsOf(content.sections),
     status: "draft",
     verifiedAt: null,
   };
@@ -277,7 +300,7 @@ const STALE = "Someone changed this document since you opened it. Reload the pag
 async function findOpen(committeeId, id, revision) {
   const doc = await Proceedings.findOne({ _id: objectId(id, "Invalid id"), committee: committeeId });
   if (!doc) throw httpError("Document not found", 404);
-  if (doc.status === "published") throw httpError("A published document cannot be changed", 409);
+  if (doc.status === "published") throw httpError("A document that was sent cannot be changed", 409);
   if (doc.revision !== revision) throw httpError(STALE, 409);
   return doc;
 }
@@ -296,19 +319,18 @@ async function transition(doc, status, set) {
 // Takes the typed cells only. Fixed cells and fixed row counts stay as stored.
 function applyEdit(stored, input) {
   const sections = {};
-  for (const { key, label, open, columns } of SECTIONS) {
+  for (const { key, label, open, person, columns } of SECTIONS) {
     const rows = input[key];
     if (!open && rows.length !== stored[key].length) {
       throw httpError(`${label}: rows cannot be added or removed here`);
     }
-    const next = rows.map((row, i) =>
-      Object.fromEntries(
-        columns.map((column) => [
-          column.key,
-          column.fixed ? stored[key][i][column.key] : row[column.key] || "",
-        ])
-      )
-    );
+    const next = rows.map((row, i) => ({
+      // The account behind the name. Empty for people without one, such as external members.
+      ...(person && { teacher: open ? row.teacher : stored[key][i].teacher }),
+      ...Object.fromEntries(
+        columns.map((column) => [column.key, column.fixed ? stored[key][i][column.key] : row[column.key]])
+      ),
+    }));
     // Rows left completely empty are dropped.
     sections[key] = open ? next.filter((row) => Object.values(row).some(Boolean)) : next;
   }
@@ -318,9 +340,18 @@ function applyEdit(stored, input) {
 // Any edit sends a verified document back to draft.
 async function edit(committeeId, id, input) {
   const doc = await findOpen(committeeId, id, input.revision);
+  // A document from before this check has to be generated again first.
+  if (doc.sections.tabulators.some((row) => row.teacher === undefined)) {
+    throw httpError("Generate this document again before editing it", 409);
+  }
   const { university, department, vivaCount } = input;
+  const sections = applyEdit(doc.sections, input.sections);
+  const recipients = recipientsOf(sections);
+  const added = recipients.filter((id) => !doc.recipients.some((known) => String(known) === id));
+  await assertActiveTeachers(added);
   return transition(doc, doc.status, {
-    sections: applyEdit(doc.sections, input.sections),
+    sections,
+    recipients,
     university,
     department,
     vivaCount,
@@ -329,6 +360,9 @@ async function edit(committeeId, id, input) {
   });
 }
 
+const wasSentTo = (doc, teacherId) =>
+  doc.status === "published" && doc.recipients.some((id) => String(id) === String(teacherId));
+
 async function assertReady(doc) {
   const problems = await problemsOf(doc);
   if (problems.length > 0) throw httpError(problems.join(". "), 409);
@@ -336,14 +370,14 @@ async function assertReady(doc) {
 
 async function verify(committeeId, id, revision) {
   const doc = await findOpen(committeeId, id, revision);
-  if (doc.status !== "draft") throw httpError("This document is already verified", 409);
+  if (doc.status !== "draft") throw httpError("This document is already finalized", 409);
   await assertReady(doc);
   return transition(doc, "draft", { status: "verified", verifiedAt: new Date() });
 }
 
 async function publish(committeeId, id, revision, actorId) {
   const doc = await findOpen(committeeId, id, revision);
-  if (doc.status !== "verified") throw httpError("Verify the document before publishing it", 409);
+  if (doc.status !== "verified") throw httpError("Finalize the document before sending it", 409);
   await assertReady(doc);
 
   const publishedAt = new Date();
@@ -355,27 +389,40 @@ async function publish(committeeId, id, revision, actorId) {
   await notify({
     from: actorId,
     to: updated.recipients,
-    title: "কার্যবিবরণী published",
-    body: `The কার্যবিবরণী for batch ${updated.snapshot.batch}, Semester ${updated.semester} is ready to view and download.`,
-    link: "/documents",
+    title: "কার্যবিবরণী",
+    body: `The কার্যবিবরণী for batch ${updated.snapshot.batch}, Semester ${updated.semester} names you. Open it to view or download the PDF.`,
+    link: `/documents?open=${updated._id}`,
   });
   return updated;
 }
 
-// Published: its recipients and anyone who can see the committee.
-// Not published: only the committee's own chairman.
+// Only the committee chairman who prepares it, and once it is sent, the teachers it names.
 async function getPdf(id, teacherId) {
   const doc = await Proceedings.findById(objectId(id, "Invalid id")).select("+pdf");
   if (!doc) throw httpError("Document not found", 404);
   const committee = await ExamCommittee.findById(doc.committee).lean();
-  const allowed =
-    doc.status === "published"
-      ? doc.recipients.some((recipient) => String(recipient) === String(teacherId)) ||
-        isCommitteeMember(committee, teacherId) ||
-        (await isDepartmentChairman(teacherId))
-      : isCommitteeChairman(committee, teacherId);
+  const allowed = isCommitteeChairman(committee, teacherId) || wasSentTo(doc, teacherId);
   if (!allowed) throw httpError("Forbidden", 403);
   return { doc, pdf: doc.pdf || (await renderProceedings(doc)) };
 }
 
-export { problemsOf, generate, edit, verify, publish, getPdf };
+// Ids of sent documents that a newer sent version has replaced.
+async function replacedIds(docs) {
+  if (docs.length === 0) return new Set();
+  const sent = await Proceedings.find({
+    committee: { $in: docs.map((doc) => doc.committee) },
+    status: "published",
+  })
+    .select("committee semester version")
+    .lean();
+  const newer = (doc) =>
+    sent.some(
+      (row) =>
+        String(row.committee) === String(doc.committee) &&
+        row.semester === doc.semester &&
+        row.version > doc.version
+    );
+  return new Set(docs.filter(newer).map((doc) => String(doc._id)));
+}
+
+export { replacedIds, wasSentTo, problemsOf, generate, edit, verify, publish, getPdf };

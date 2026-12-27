@@ -17,6 +17,10 @@ export const DUTIES = {
   tabulator: { label: "Tabulator", units: ["person", "student"] },
   theoryInvigilator: { label: "Theory Invigilator", units: ["exam"] },
   labInvigilator: { label: "Lab Invigilator", units: ["exam"] },
+  questionModerator: { label: "Question Moderation", units: ["person"] },
+  stencilTyping: { label: "Stencil Typing", units: ["person"] },
+  vivaExaminer: { label: "Viva Examiner", units: ["person", "student"] },
+  labCourseTeacher: { label: "Practical Course Teacher", units: ["course", "student"] },
 };
 
 export const DUTY_KEYS = Object.keys(DUTIES);

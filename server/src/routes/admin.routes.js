@@ -73,7 +73,7 @@ router.put(
   putCourseTeachers
 );
 
-// Payment rates only. Individual bills are a later feature.
+// Payment rates only. Teachers' bills use them.
 router.get("/payment-rates", protectAdmin, getRates);
 router.put("/payment-rates", protectAdmin, validate(ratesSchema), putRates);
 

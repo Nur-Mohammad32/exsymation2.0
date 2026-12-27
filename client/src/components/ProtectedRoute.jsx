@@ -27,12 +27,12 @@ export default function ProtectedRoute({ children, roles }) {
 
   if (roles && roles.length > 0 && !roles.some((r) => userRoles.includes(r))) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
+      <div className="flex items-center justify-center p-6 text-[#f2f2f4]">
         <section className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 text-center">
           <h1 className="mb-2 text-2xl font-bold">Forbidden</h1>
           <p className="text-[15px] text-[#b9b9c2]">You do not have access to this page.</p>
         </section>
-      </main>
+      </div>
     );
   }
 

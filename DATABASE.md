@@ -134,10 +134,21 @@ One document per semester. Its sections follow the department's sample and are l
 | :---- | :---- |
 | committee, semester | Exam Committee id, 1 to 10 |
 | version, revision | Number |
-| status | draft / verified / published |
+| status | draft / verified (shown as finalized) / published (shown as sent, never public) |
 | university, department | Text |
-| sections | Rows of each section |
+| sections | Rows of each section. A row that names a person holds their teacher id, if they have an account |
 | vivaCount | Number of viva examinees, as text |
 | snapshot | Copy of the examination when generated |
-| recipients | Teachers who can open it once published |
-| pdf | The published file |
+| recipients | Every teacher named in the sections. Only they and the committee chairman can open it |
+| pdf | The file that was sent |
+
+## **Bill**
+
+A temporary sample. One per teacher and Proceedings document. What it contains is decided only in server/src/config/billTemplate.js.
+
+| Attribute | Type |
+| :---- | :---- |
+| teacher, proceedings | Ids, unique together |
+| template | Version of the bill format |
+| header, items | Copy of the details and lines when generated |
+| total, complete | Number, and false while a rate or quantity is missing |

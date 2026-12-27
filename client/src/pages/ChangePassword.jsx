@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext.jsx";
 
+// Fills the screen on first login. Otherwise it is a page of the dashboard.
 export default function ChangePassword() {
   const { user, changePassword, logout, mustChangePassword } = useAuth();
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ export default function ChangePassword() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
+    <div className={mustChangePassword ? "min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]" : ""}>
       <section className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]" aria-label="Change password">
         <h1 className="mb-2 text-3xl font-bold">Change password</h1>
         <p className="mb-[26px] text-[15px] text-[#b9b9c2]">
@@ -98,21 +99,16 @@ export default function ChangePassword() {
             {busy ? "Saving…" : "Save new password"}
           </button>
         </form>
-        <button
-          type="button"
-          onClick={logout}
-          className="mt-3 w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold text-[#f2f2f4]"
-        >
-          Logout
-        </button>
-        {!mustChangePassword && (
-          <p className="mt-6 text-center text-sm">
-            <Link className="underline" to="/">
-              Back to home
-            </Link>
-          </p>
+        {mustChangePassword && (
+          <button
+            type="button"
+            onClick={logout}
+            className="mt-3 w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold text-[#f2f2f4]"
+          >
+            Logout
+          </button>
         )}
       </section>
-    </main>
+    </div>
   );
 }

@@ -72,6 +72,8 @@ export const SECTIONS = [
 ].map((section) => ({
   open: false,
   ...section,
+  // Rows that name a person also hold `teacher`, the account the document is sent to.
+  person: section.columns.some(([key]) => key === "name"),
   columns: section.columns.map(([key, title, share, flags]) => ({
     key,
     title,

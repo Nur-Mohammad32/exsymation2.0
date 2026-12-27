@@ -1,7 +1,7 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { as, setCourseTeachers, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
+import { as, asAdmin, setCourseTeachers, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
 
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
@@ -61,7 +61,7 @@ const rowsOf = (doc, key) => doc.sections.find((section) => section.key === key)
 
 const editBody = (doc, extra = {}, sections = {}) => ({
   revision: doc.revision, university: "U", department: "D", vivaCount: doc.vivaCount,
-  sections: { ...Object.fromEntries(doc.sections.map(({ key, rows }) => [key, rows])), stencils: [{ name: "M1", number: "এসটি-১০১" }], ...sections },
+  sections: { ...Object.fromEntries(doc.sections.map(({ key, rows }) => [key, rows])), stencils: [{ teacher: s(m1), name: "M1", number: "এসটি-১০১" }], ...sections },
   ...extra,
 });
 const save = (doc, ...rest) => as(chair).put(`${url}/${doc._id}`, editBody(doc, ...rest));
@@ -87,13 +87,13 @@ describe("generating", () => {
     const doc = await draft();
     const names = ["Chair", "M1", "M2", "Dr. External"];
     assert.deepEqual(rowsOf(doc, "moderators").map((row) => row.name), names);
-    assert.deepEqual(rowsOf(doc, "tabulators"), [{ name: "Tab1" }, { name: "Tab2" }]);
+    assert.deepEqual(rowsOf(doc, "tabulators"), [{ teacher: s(tab1), name: "Tab1" }, { teacher: s(tab2), name: "Tab2" }]);
     const practical = rowsOf(doc, "practical");
     assert.equal(practical.length, 6);
     assert.ok(practical.every((row) => row.course === "CSE102" && row.time === "দুইদিন 3 × 2 = 6 ঘণ্টা"));
     assert.equal(doc.vivaCount, "40");
     assert.deepEqual(rowsOf(doc, "viva").map((row) => row.name), names);
-    assert.deepEqual(rowsOf(doc, "labCourses"), [{ course: "CSE102", credit: "1.5", name: "E1", students: "40" }]);
+    assert.deepEqual(rowsOf(doc, "labCourses"), [{ course: "CSE102", credit: "1.5", teacher: s(e1), name: "E1", students: "40" }]);
     assert.ok(!JSON.stringify(doc).includes("rate"));
   });
 
@@ -140,7 +140,7 @@ describe("generating", () => {
     doc = await draft();
     assert.deepEqual(rowsOf(doc, "misc"), misc);
     assert.deepEqual(rowsOf(doc, "practical"), practical);
-    assert.deepEqual(rowsOf(doc, "tabulators"), [{ name: "Tab1" }, { name: "Out" }]);
+    assert.deepEqual(rowsOf(doc, "tabulators").map((row) => row.name), ["Tab1", "Out"]);
     assert.equal(doc.university, "U");
   });
 
@@ -148,7 +148,7 @@ describe("generating", () => {
     await runExam();
     const doc = await draft();
     const saved = first(await save(doc, {}, { tabulators: [{ name: "X" }, { name: "Y" }] })).current;
-    assert.deepEqual(rowsOf(saved, "tabulators"), [{ name: "Tab1" }, { name: "Tab2" }]);
+    assert.deepEqual(rowsOf(saved, "tabulators"), rowsOf(doc, "tabulators"));
     assert.equal((await save(saved, {}, { tabulators: [] })).status, 400);
   });
 
@@ -177,15 +177,16 @@ describe("verifying and publishing", () => {
     const doc = await toVerified();
     const publish = (revision) => as(chair).post(`${url}/${doc._id}/publish`, { revision });
     assert.equal((await publish(doc.revision - 1)).status, 409);
-    await assign({ thirdExaminer: null });
+    await as(chair).put(`${base}/tabulators`, { tabulator1: s(tab1), tabulator2: s(outsider) });
     const res = await publish(doc.revision);
     assert.equal(res.status, 409);
     assert.match(res.body.error, /have changed/);
   });
 
-  it("reaches the people involved and nobody else", async () => {
+  it("reaches the teachers it names, once each, and nobody else", async () => {
     const doc = await toVerified();
-    const involved = [chair, m1, m2, tab1, tab2, e1, e2, e3, ...inv];
+    const involved = [chair, m1, m2, tab1, tab2, e1, e2, ...inv];
+    assert.deepEqual(doc.recipients.map((row) => row._id).sort(), involved.map(s).sort());
     for (const user of [m1, e1, head, outsider]) assert.equal((await pdf(user, doc._id)).status, 403);
     assert.equal((await pdf(chair, doc._id)).status, 200);
     assert.equal(first(await as(m1).get(url)).current, null);
@@ -197,12 +198,18 @@ describe("verifying and publishing", () => {
       assert.equal(file.status, 200);
       assert.equal(file.body.subarray(0, 5).toString(), "%PDF-");
       const inbox = (await as(user).get("/api/notifications")).body;
-      assert.ok(inbox.data.some((row) => row.link === "/documents"));
+      const sent = inbox.data.filter((row) => row.link === `/documents?open=${doc._id}`);
+      assert.equal(sent.length, 1);
       assert.ok(!JSON.stringify(inbox).includes(s(outsider)) && !("to" in inbox.data[0]));
     }
-    assert.equal((await as(outsider).get("/api/proceedings")).body.data.length, 0);
-    assert.equal((await as(outsider).get("/api/notifications")).body.data.length, 0);
-    assert.equal((await pdf(outsider, doc._id)).status, 403);
+    // E3 is only the third examiner and Head only the Department Chairman: neither is named.
+    for (const user of [outsider, e3, head]) {
+      assert.equal((await as(user).get("/api/proceedings")).body.data.length, 0);
+      assert.ok(!JSON.stringify((await as(user).get("/api/notifications")).body).includes(doc._id));
+      assert.equal((await pdf(user, doc._id)).status, 403);
+      assert.equal((await as(user).post(`/api/proceedings/${doc._id}/bill`)).status, 404);
+    }
+    assert.equal(first(await as(head).get(url)).published.length, 0);
 
     // The published file never changes, and a correction is a new version.
     const before = (await pdf(e1, doc._id)).body;
@@ -211,6 +218,56 @@ describe("verifying and publishing", () => {
     assert.equal(next.current.university, "U");
     assert.equal(next.published.length, 1);
     assert.ok(before.equals((await pdf(e1, doc._id)).body));
+  });
+
+  it("sends to a teacher added by hand, and leaves out a removed one", async () => {
+    await runExam();
+    let doc = await draft();
+    // Named under another spelling, still linked to the account.
+    const moderators = [{ teacher: s(outsider), name: "অধ্যাপক আউট" }, { teacher: "", name: "Guest" }];
+    doc = first(await save(doc, {}, { moderators, viva: [], stencils: [] })).current;
+    const names = doc.recipients.map((row) => row.name);
+    assert.ok(names.includes("Out") && !names.includes("M1") && !names.includes("Chair"));
+    const wrong = await save(doc, {}, { moderators: [{ teacher: s(course), name: "X" }] });
+    assert.equal(wrong.status, 400);
+    doc = first(await as(chair).post(`${url}/${doc._id}/verify`, { revision: doc.revision })).current;
+    assert.equal((await as(chair).post(`${url}/${doc._id}/publish`, { revision: doc.revision })).status, 200);
+    // M1 is on the committee but no longer named. The chairman prepared it, so keeps access.
+    assert.equal((await pdf(m1, doc._id)).status, 403);
+    assert.equal(first(await as(m1).get(url)).published.length, 0);
+    assert.equal((await pdf(chair, doc._id)).status, 200);
+    assert.equal((await as(chair).post(`/api/proceedings/${doc._id}/bill`)).status, 404);
+    assert.equal((await pdf(outsider, doc._id)).status, 200);
+  });
+
+  it("updates a draft made before names were linked to accounts", async () => {
+    await runExam();
+    const doc = await draft();
+    const stored = await Proceedings.findById(doc._id).lean();
+    const strip = (row) => {
+      const copy = { ...row };
+      delete copy.teacher;
+      return copy;
+    };
+    const names = (people) => people.map((person) => person.name);
+    const { snapshot } = stored;
+    await Proceedings.collection.updateOne({ _id: stored._id }, { $set: {
+      sourceHash: "old",
+      sections: {
+        ...Object.fromEntries(Object.entries(stored.sections).map(([key, rows]) => [key, rows.map(strip)])),
+        stencils: [{ name: "M1", number: "7" }],
+      },
+      snapshot: {
+        ...snapshot, members: names(snapshot.members), tabulators: names(snapshot.tabulators),
+        courses: snapshot.courses.map(({ teachers, ...row }) => ({ ...row, first: names(teachers) })),
+        exams: snapshot.exams.map((row) => ({ ...row, invigilators: names(row.invigilators) })),
+      },
+    } });
+    assert.equal((await save(doc)).status, 409);
+    const fresh = await draft();
+    assert.deepEqual(rowsOf(fresh, "stencils"), [{ teacher: s(m1), name: "M1", number: "7" }]);
+    assert.deepEqual(rowsOf(fresh, "practical"), rowsOf(doc, "practical"));
+    assert.equal(fresh.recipients.length, doc.recipients.length);
   });
 
   it("is only for the committee chairman, before the committee is inactive", async () => {
@@ -226,5 +283,71 @@ describe("verifying and publishing", () => {
     assert.equal((await generate()).status, 201);
     await as(chair).patch(`${base}/status`, { status: "inactive" });
     assert.equal((await generate()).status, 409);
+  });
+});
+
+describe("bills", () => {
+  const send = async () => {
+    const doc = await toVerified();
+    assert.equal((await as(chair).post(`${url}/${doc._id}/publish`, { revision: doc.revision })).status, 200);
+    return doc;
+  };
+  const setRates = async (rates) =>
+    assert.equal((await (await asAdmin()).put("/api/admin/payment-rates", { rates })).status, 200);
+  const bill = (user, doc) => as(user).post(`/api/proceedings/${doc._id}/bill`);
+
+  it("lists the teacher's own duties at the admin's rates", async () => {
+    const doc = await send();
+    await setRates([
+      { duty: "labInvigilator", unit: "exam", rate: 100.5 },
+      { duty: "labCourseTeacher", unit: "student", rate: 2 },
+      { duty: "tabulator", unit: "person", rate: 500 },
+    ]);
+    const { data } = (await bill(e1, doc)).body;
+    assert.deepEqual(data.items.map((row) => [row.quantity, row.rate, row.amount]), [[2, 100.5, 201], [40, 2, 80]]);
+    assert.equal(data.total, 281);
+    assert.equal(data.complete, true);
+    assert.equal((await bill(tab1, doc)).body.data.total, 500);
+  });
+
+  it("shows a missing rate as missing, and refreshes the same bill", async () => {
+    const doc = await send();
+    const before = (await bill(tab1, doc)).body.data;
+    assert.deepEqual([before.items[0].rate, before.items[0].amount, before.complete], [null, null, false]);
+    await setRates([{ duty: "tabulator", unit: "person", rate: 9 }]);
+    const after = (await bill(tab1, doc)).body.data;
+    assert.equal(after._id, before._id);
+    assert.equal(after.total, 9);
+    const { data } = (await as(tab1).get("/api/proceedings")).body;
+    assert.equal(data[0].bill, before._id);
+  });
+
+  it("is private to its teacher", async () => {
+    const doc = await send();
+    const mine = (await bill(tab1, doc)).body.data;
+    const file = await as(tab1).get(`/api/remunerations/${mine._id}/pdf`).buffer(true).parse((res, done) => {
+      const parts = [];
+      res.on("data", (part) => parts.push(part));
+      res.on("end", () => done(null, Buffer.concat(parts)));
+    });
+    assert.equal(file.body.subarray(0, 5).toString(), "%PDF-");
+    for (const user of [tab2, chair, head]) {
+      assert.equal((await as(user).get(`/api/remunerations/${mine._id}/pdf`)).status, 404);
+      assert.equal((await as(user).get("/api/remunerations")).body.data.length, 0);
+    }
+  });
+
+  it("is not made from a draft or a replaced version", async () => {
+    const doc = await toVerified();
+    assert.equal((await bill(tab1, doc)).status, 404);
+    await as(chair).post(`${url}/${doc._id}/publish`, { revision: doc.revision });
+    let next = await draft();
+    next = first(await as(chair).post(`${url}/${next._id}/verify`, { revision: next.revision })).current;
+    assert.equal((await bill(tab1, doc)).status, 201);
+    assert.equal((await as(chair).post(`${url}/${next._id}/publish`, { revision: next.revision })).status, 200);
+    assert.equal((await bill(tab1, doc)).status, 409);
+    assert.equal((await bill(tab1, next)).status, 201);
+    const { data } = (await as(tab1).get("/api/proceedings")).body;
+    assert.deepEqual(data.map((row) => [row.version, row.replaced]), [[2, false], [1, true]]);
   });
 });

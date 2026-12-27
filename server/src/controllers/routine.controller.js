@@ -7,6 +7,7 @@ import {
   publishRoutines,
   saveRoutine,
 } from "../services/routine.service.js";
+import { notify } from "../services/notification.service.js";
 import { writeAudit } from "../utils/audit.js";
 
 function audit(req, action, meta) {
@@ -70,6 +71,13 @@ async function publish(req, res, next) {
     const { kind } = req.params;
     const drafts = await publishRoutines(req.committee, kind);
     await audit(req, "routine.publish", { kind, count: drafts.length });
+    await notify({
+      from: req.user.sub,
+      to: drafts.flatMap((draft) => draft.invigilators),
+      title: `New ${kind} invigilation duties`,
+      body: `A ${kind} examination routine was published and you are one of its invigilators. Your dashboard lists the dates and times.`,
+      link: "/",
+    });
     return await respond(req, res, kind);
   } catch (err) {
     return next(err);

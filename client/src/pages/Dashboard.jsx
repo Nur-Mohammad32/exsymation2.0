@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import Notifications from "../components/Notifications.jsx";
 import { formatDate } from "../components/chairman/ui.jsx";
 
 export default function Dashboard() {
@@ -70,6 +71,8 @@ export default function Dashboard() {
             ? "Loading your duties…"
             : `${duties.length} invigilation ${duties.length === 1 ? "duty" : "duties"} · ${assignments.length} examiner ${assignments.length === 1 ? "assignment" : "assignments"}`}
         </p>
+
+        <Notifications />
 
         {upcoming.length > 0 && (
           <section className="mb-6 text-left" aria-label="Upcoming invigilation duties">

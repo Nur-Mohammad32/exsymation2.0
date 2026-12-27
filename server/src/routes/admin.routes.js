@@ -15,6 +15,8 @@ import {
 } from "../controllers/semesterCourse.controller.js";
 import { getCourseTeachers, putCourseTeachers } from "../controllers/courseTeacher.controller.js";
 import { courseTeachersSchema } from "../validators/examAssignment.validator.js";
+import { getRates, putRates } from "../controllers/paymentRate.controller.js";
+import { ratesSchema } from "../validators/paymentRate.validator.js";
 import { createBatch, listBatches, updateBatch } from "../controllers/session.controller.js";
 import { changeChairman, getCurrentChairman } from "../controllers/committee.controller.js";
 import { protectAdmin } from "../middlewares/auth.middleware.js";
@@ -70,6 +72,10 @@ router.put(
   validate(courseTeachersSchema),
   putCourseTeachers
 );
+
+// Payment rates only. Individual bills are a later feature.
+router.get("/payment-rates", protectAdmin, getRates);
+router.put("/payment-rates", protectAdmin, validate(ratesSchema), putRates);
 
 // Batch management: create + update only, no delete by design.
 router.post("/batches", protectAdmin, validate(sessionCreateSchema), createBatch);

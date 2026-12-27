@@ -1,9 +1,13 @@
 import { Router } from "express";
 
+import { listNotifications, markRead } from "../controllers/notification.controller.js";
+import { protectTeacher, requirePasswordChanged } from "../middlewares/auth.middleware.js";
+
 const router = Router();
 
-router.get("/", (req, res) =>
-  res.status(501).json({ success: false, message: "Notification routes not implemented yet" })
-);
+router.use(protectTeacher, requirePasswordChanged);
+
+router.get("/", listNotifications);
+router.patch("/:id/read", markRead);
 
 export default router;

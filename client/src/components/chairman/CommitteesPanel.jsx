@@ -20,6 +20,24 @@ import {
 } from "./ui.jsx";
 import { START_SEMESTERS, startOfTerm, termLabel } from "./semesterTerms.js";
 
+const STATUS_ACTIONS = {
+  active: [
+    { status: "completed", label: "Mark completed" },
+    { status: "inactive", label: "Deactivate" },
+  ],
+  completed: [
+    { status: "active", label: "Reopen" },
+    { status: "inactive", label: "Deactivate" },
+  ],
+  inactive: [{ status: "active", label: "Reopen" }],
+};
+
+const STATUS_NOTES = {
+  active: "The committee will be open again and its chairman can manage the examination.",
+  completed: "The examination work is finished. The committee becomes read-only and its records are kept.",
+  inactive: "The committee will be marked inactive. Historical data is preserved and the record is not deleted.",
+};
+
 function teacherName(value) {
   if (!value) return "—";
   return value.name || "—";
@@ -47,9 +65,10 @@ export default function CommitteesPanel() {
   const [filters, setFilters] = useState({ session: "", semester: "", status: "" });
   const [form, setForm] = useState(null);
   const [viewing, setViewing] = useState(null);
-  const [pendingDeactivate, setPendingDeactivate] = useState(null);
-  const [deactivating, setDeactivating] = useState(false);
-  const [deactivateError, setDeactivateError] = useState("");
+  // { committee, status } while the chairman confirms a status change.
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [statusError, setStatusError] = useState("");
 
   async function loadCommittees(activeFilters = filters) {
     setLoading(true);
@@ -97,19 +116,26 @@ export default function CommitteesPanel() {
     setFilters((prev) => ({ ...prev, [key]: value }));
   }
 
-  async function confirmDeactivate() {
-    if (!pendingDeactivate) return;
-    setDeactivating(true);
-    setDeactivateError("");
+  function askStatus(committee, status) {
+    setStatusError("");
+    setPendingStatus({ committee, status });
+  }
+
+  async function confirmStatus() {
+    if (!pendingStatus) return;
+    setSavingStatus(true);
+    setStatusError("");
     try {
-      await api.delete(`/api/committees/${pendingDeactivate._id}`);
-      setPendingDeactivate(null);
+      await api.patch(`/api/committees/${pendingStatus.committee._id}/status`, {
+        status: pendingStatus.status,
+      });
+      setPendingStatus(null);
       setViewing(null);
       await loadCommittees();
     } catch (err) {
-      setDeactivateError(serverError(err, "Failed to deactivate committee"));
+      setStatusError(serverError(err, "Failed to change the committee status"));
     } finally {
-      setDeactivating(false);
+      setSavingStatus(false);
     }
   }
 
@@ -186,6 +212,7 @@ export default function CommitteesPanel() {
           >
             <option value="">All statuses</option>
             <option value="active">Active</option>
+            <option value="completed">Completed</option>
             <option value="inactive">Inactive</option>
           </select>
         </div>
@@ -248,23 +275,13 @@ export default function CommitteesPanel() {
                       >
                         View
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setForm({ mode: "edit", committee })}
-                        className="rounded-xl border border-[#55555f] px-3 py-1.5 text-sm font-semibold"
-                      >
-                        Edit
-                      </button>
                       {committee.status === "active" && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setDeactivateError("");
-                            setPendingDeactivate(committee);
-                          }}
-                          className="rounded-xl border border-[#7a3b40] px-3 py-1.5 text-sm font-semibold text-[#ffd9dc]"
+                          onClick={() => setForm({ mode: "edit", committee })}
+                          className="rounded-xl border border-[#55555f] px-3 py-1.5 text-sm font-semibold"
                         >
-                          Deactivate
+                          Edit
                         </button>
                       )}
                     </div>
@@ -281,10 +298,7 @@ export default function CommitteesPanel() {
           committee={viewing}
           onClose={() => setViewing(null)}
           onEdit={() => setForm({ mode: "edit", committee: viewing })}
-          onDeactivate={() => {
-            setDeactivateError("");
-            setPendingDeactivate(viewing);
-          }}
+          onStatus={(status) => askStatus(viewing, status)}
         />
       )}
 
@@ -299,34 +313,31 @@ export default function CommitteesPanel() {
         />
       )}
 
-      {pendingDeactivate && (
+      {pendingStatus && (
         <Modal
-          title="Deactivate committee?"
-          subtitle={`${pendingDeactivate.session?.session || "Session"} · ${
-            pendingDeactivate.session?.batch || "Batch"
-          } · {termLabel(pendingDeactivate.semester)}`}
-          onClose={() => setPendingDeactivate(null)}
+          title={`${
+            STATUS_ACTIONS[pendingStatus.committee.status].find(
+              (action) => action.status === pendingStatus.status
+            )?.label
+          }?`}
+          subtitle={`${pendingStatus.committee.session?.session || "Session"} · ${
+            pendingStatus.committee.session?.batch || "Batch"
+          } · ${termLabel(pendingStatus.committee.semester)}`}
+          onClose={() => setPendingStatus(null)}
         >
-          <p className="mb-5 text-[15px] text-[#b9b9c2]">
-            The committee will be marked inactive. Historical data is preserved and the record
-            is not deleted.
-          </p>
-          <ErrorBanner>{deactivateError}</ErrorBanner>
+          <p className="mb-5 text-[15px] text-[#b9b9c2]">{STATUS_NOTES[pendingStatus.status]}</p>
+          <ErrorBanner>{statusError}</ErrorBanner>
           <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => setPendingDeactivate(null)}
-              className={ghostButtonClass}
-            >
+            <button type="button" onClick={() => setPendingStatus(null)} className={ghostButtonClass}>
               Cancel
             </button>
             <button
               type="button"
-              onClick={confirmDeactivate}
-              disabled={deactivating}
-              className="rounded-xl border border-[#7a3b40] bg-transparent px-4 py-2 text-sm font-semibold text-[#ffd9dc] disabled:opacity-60"
+              onClick={confirmStatus}
+              disabled={savingStatus}
+              className={primaryButtonClass}
             >
-              {deactivating ? "Deactivating…" : "Deactivate"}
+              {savingStatus ? "Saving…" : "Confirm"}
             </button>
           </div>
         </Modal>
@@ -335,7 +346,7 @@ export default function CommitteesPanel() {
   );
 }
 
-function CommitteeDetail({ committee, onClose, onEdit, onDeactivate }) {
+function CommitteeDetail({ committee, onClose, onEdit, onStatus }) {
   return (
     <Drawer
       title={`${committee.session?.session || "Session"} · ${
@@ -346,18 +357,21 @@ function CommitteeDetail({ committee, onClose, onEdit, onDeactivate }) {
     >
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <Badge tone={statusTone(committee.status)}>{committee.status}</Badge>
-        <button type="button" onClick={onEdit} className={ghostButtonClass}>
-          Edit
-        </button>
         {committee.status === "active" && (
-          <button
-            type="button"
-            onClick={onDeactivate}
-            className="rounded-xl border border-[#7a3b40] px-4 py-2 text-sm font-semibold text-[#ffd9dc]"
-          >
-            Deactivate
+          <button type="button" onClick={onEdit} className={ghostButtonClass}>
+            Edit
           </button>
         )}
+        {(STATUS_ACTIONS[committee.status] || []).map((action) => (
+          <button
+            key={action.status}
+            type="button"
+            onClick={() => onStatus(action.status)}
+            className={ghostButtonClass}
+          >
+            {action.label}
+          </button>
+        ))}
       </div>
 
       <Section title="Committee">
@@ -405,6 +419,8 @@ function CommitteeForm({
   const [chairman, setChairman] = useState(initialChairman);
   const [eligibleChairmen, setEligibleChairmen] = useState([]);
   const [chairmenLoading, setChairmenLoading] = useState(false);
+  // Teachers who are not on another active committee. null until loaded.
+  const [freeIds, setFreeIds] = useState(null);
   const [semester, setSemester] = useState(
     isEdit ? (startOfTerm(committee.semester) ?? 1) : 1
   );
@@ -435,7 +451,6 @@ function CommitteeForm({
   const [externalPhone, setExternalPhone] = useState(
     isEdit ? committee.external?.phone || "" : ""
   );
-  const [status, setStatus] = useState(isEdit ? committee.status : "active");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -446,10 +461,14 @@ function CommitteeForm({
     }
     let cancelled = false;
     setChairmenLoading(true);
-    api
-      .get("/api/committees/eligible-chairmen", { params: { session } })
-      .then(({ data }) => {
+    const params = { session, ...(isEdit ? { committee: committee._id } : {}) };
+    Promise.all([
+      api.get("/api/committees/eligible-chairmen", { params }),
+      api.get("/api/chairman/committees/eligible-teachers", { params }),
+    ])
+      .then(([{ data }, free]) => {
         if (cancelled) return;
+        setFreeIds(new Set((free.data?.eligible || []).map((teacher) => teacher.id)));
         const list = data?.eligible || [];
         setEligibleChairmen(list);
         setChairman((current) => {
@@ -466,7 +485,7 @@ function CommitteeForm({
     return () => {
       cancelled = true;
     };
-  }, [session, isEdit, initialChairman]);
+  }, [session, isEdit, initialChairman, committee]);
 
   const chairmanOptions = eligibleChairmen.map((teacher) => ({
     id: teacher.id,
@@ -476,12 +495,17 @@ function CommitteeForm({
   if (isEdit && chairman && !eligibleChairmen.some((teacher) => teacher.id === chairman)) {
     chairmanOptions.unshift({
       id: chairman,
-      label: `${teacherName(teachers.find((t) => t.id === chairman))} — already chaired this batch`,
-      disabled: true,
+      label: `${teacherName(teachers.find((t) => t.id === chairman))} — current chairman`,
+      disabled: false,
     });
   }
 
-  const candidates = teachers.filter((teacher) => teacher.id !== chairman);
+  // Keep whoever is selected now, so an older committee still shows its members.
+  const candidates = teachers.filter(
+    (teacher) =>
+      teacher.id !== chairman &&
+      (!freeIds || freeIds.has(teacher.id) || teacher.id === member1 || teacher.id === member2)
+  );
 
   function optionsFor(excludeIds) {
     return candidates.filter((teacher) => !excludeIds.includes(teacher.id));
@@ -503,6 +527,7 @@ function CommitteeForm({
     if (!start || !end) return "Select the committee start and end dates.";
     if (start > end) return "End date cannot be before the start date.";
     if (!member1 || !member2) return "Select both committee members.";
+    if (!externalName.trim()) return "Enter the external member's name.";
     if (member1 === member2) return "Committee members must be different teachers.";
     const selected = [chairman, member1, member2, tabulator1, tabulator2].filter(Boolean);
     if (new Set(selected).size !== selected.length) {
@@ -528,27 +553,18 @@ function CommitteeForm({
       semester: Number(semester),
       start: new Date(`${start}T00:00:00`).toISOString(),
       end: new Date(`${end}T23:59:59.999`).toISOString(),
-      status,
+      external: {
+        name: externalName.trim(),
+        ...(externalInstitution.trim() ? { institution: externalInstitution.trim() } : {}),
+        ...(externalPhone.trim() ? { phone: externalPhone.trim() } : {}),
+      },
     };
     if (tabulator1) payload.tabulator1 = tabulator1;
     if (tabulator2) payload.tabulator2 = tabulator2;
     if (isEdit) {
-      // Send explicit nulls so optional slots/external members can be cleared.
+      // Send explicit nulls so optional slots can be cleared.
       payload.tabulator1 = tabulator1 || null;
       payload.tabulator2 = tabulator2 || null;
-      payload.external = externalName.trim()
-        ? {
-            name: externalName.trim(),
-            ...(externalInstitution.trim() ? { institution: externalInstitution.trim() } : {}),
-            ...(externalPhone.trim() ? { phone: externalPhone.trim() } : {}),
-          }
-        : null;
-    } else if (externalName.trim()) {
-      payload.external = {
-        name: externalName.trim(),
-        ...(externalInstitution.trim() ? { institution: externalInstitution.trim() } : {}),
-        ...(externalPhone.trim() ? { phone: externalPhone.trim() } : {}),
-      };
     }
 
     setBusy(true);
@@ -572,7 +588,7 @@ function CommitteeForm({
       title={isEdit ? "Edit exam committee" : "Create exam committee"}
       subtitle={
         isEdit
-          ? "Update the committee members, schedule, or status."
+          ? "Update the committee members or schedule."
           : "Appoint members and define the committee term."
       }
       onClose={onClose}
@@ -600,14 +616,14 @@ function CommitteeForm({
             ))}
           </select>
           <p className="mt-2 text-xs text-[#8f8f9a]">
-            Only eligible teachers are listed. A teacher can chair a committee only once per
-            batch, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
+            Only eligible teachers are listed. A teacher can chair a batch only once and can be
+            on only one active committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
             {Number(semester) + 1}).
           </p>
           {!chairmenLoading && session && eligibleChairmen.length === 0 && (
             <p className="mt-2 text-sm text-[#ffd9dc]">
-              No eligible chairman remains for this batch. Every active teacher has already
-              chaired a committee for it.
+              No eligible chairman remains. Every active teacher has already chaired this batch
+              or is on another active committee.
             </p>
           )}
         </div>
@@ -758,7 +774,7 @@ function CommitteeForm({
         </div>
 
         <h3 className="mb-3 mt-6 text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
-          External member (optional)
+          External member
         </h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
@@ -801,23 +817,6 @@ function CommitteeForm({
             />
           </div>
         </div>
-
-        {isEdit && (
-          <div className="mt-4 sm:w-40">
-            <label className={labelClass} htmlFor="cm-status">
-              Status
-            </label>
-            <select
-              id="cm-status"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className={inputClass}
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-        )}
 
         <ErrorBanner>{error}</ErrorBanner>
 

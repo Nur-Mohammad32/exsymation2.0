@@ -1,8 +1,9 @@
 import mongoose from "mongoose";
 
-// One claim per teacher. The unique index on `teacher` is the database-level
-// lock that stops two concurrent committee creations from reserving the same
-// teacher: a transaction would need a replica set, an index does not.
+// One claim per teacher on an active committee (chairman or member). The unique
+// index on `teacher` is the database-level lock that stops two concurrent requests
+// from putting the same teacher on two committees: a transaction would need a
+// replica set, an index does not. Tabulators are not claimed.
 const teacherCommitteeClaimSchema = new mongoose.Schema(
   {
     teacher: {

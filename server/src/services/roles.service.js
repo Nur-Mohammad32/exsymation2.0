@@ -43,6 +43,11 @@ async function getRoles(teacherId) {
     .lean();
   if (committeeDoc) roles.push("committee");
 
+  // Holds until the committee is closed, even if its planned end date has passed.
+  if (await ExamCommittee.exists({ status: "active", chairman: tid })) {
+    roles.push("committee-chairman");
+  }
+
   // Examiner/invigilator count only within the active Session(s).
   const activeSessions = await Session.find({ status: "active" }).select("_id").lean();
   const sessionIds = activeSessions.map((s) => s._id);

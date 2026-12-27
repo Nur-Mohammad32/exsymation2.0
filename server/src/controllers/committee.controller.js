@@ -2,140 +2,63 @@ import mongoose from "mongoose";
 
 import ExamCommittee from "../models/examCommittee.model.js";
 import Teacher from "../models/teacher.model.js";
-import Session from "../models/session.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
+import * as committees from "../services/committee.service.js";
 import {
   MAX_SEMESTER,
-  assertEligibleChairman,
-  assertTwoSemesterTerm,
+  httpError,
   listEligibleChairmen as getChairmenForBatch,
   termStart,
 } from "../services/committeeEligibility.js";
 import { writeAudit } from "../utils/audit.js";
-import { startOfDayInTZ } from "../utils/timezone.js";
 
-async function ensureActiveTeachers(ids) {
-  const unique = [...new Set(ids.map(String))];
-  const docs = await Teacher.find({ _id: { $in: unique } }).select("_id status").lean();
-  if (docs.length !== unique.length) {
-    const err = new Error("One or more teachers not found");
-    err.status = 400;
-    throw err;
-  }
-  const inactive = docs.find((d) => d.status !== "active");
-  if (inactive) {
-    const err = new Error("All committee members must be active teachers");
-    err.status = 400;
-    throw err;
-  }
+const STATUSES = ["active", "completed", "inactive"];
+const PEOPLE = [
+  { path: "chairman member1 member2 tabulator1 tabulator2", select: "name email" },
+  { path: "session", select: "session batch" },
+];
+
+// Tells the client which actions to offer. Every action is checked again on the server.
+function withPermissions(committee, teacherId, departmentChairman) {
+  const row = typeof committee.toObject === "function" ? committee.toObject() : committee;
+  const isChairman = committees.isCommitteeChairman(row, teacherId);
+  return {
+    ...row,
+    permissions: {
+      isCommitteeChairman: isChairman,
+      canManageExam: isChairman && row.status === "active",
+      canManageCommittee: departmentChairman,
+    },
+  };
 }
 
 // POST /api/committees — chairman only (route uses requireChairmanStrict).
 async function createCommittee(req, res, next) {
   try {
-    const { chairman, member1, member2, tabulator1, tabulator2, external, session, semester, start, end, status } =
-      req.body;
-
-    const ids = [chairman, member1, member2];
-    if (tabulator1) ids.push(tabulator1);
-    if (tabulator2) ids.push(tabulator2);
-
-    // Five teacher slots must be distinct people.
-    if (new Set(ids.map(String)).size !== ids.length) {
-      const err = new Error("Committee members must be five distinct teachers");
-      err.status = 400;
-      return next(err);
-    }
-    await ensureActiveTeachers(ids);
-
-    if (!mongoose.isValidObjectId(session)) {
-      const err = new Error("Invalid session id");
-      err.status = 400;
-      return next(err);
-    }
-    const sessionDoc = await Session.findById(session).select("_id").lean();
-    if (!sessionDoc) {
-      const err = new Error("Session not found");
-      err.status = 404;
-      return next(err);
-    }
-
-    const startDate = new Date(start);
-    const endDate = new Date(end);
-    if (!(startDate < endDate)) {
-      const err = new Error("start must be before end");
-      err.status = 400;
-      return next(err);
-    }
-
-    // The chairman is manually chosen and may chair this batch only once.
-    await assertEligibleChairman(chairman, session);
-    // A committee covers one fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
-    await assertTwoSemesterTerm(session, semester, startDate, endDate);
-
-    const doc = await ExamCommittee.create({
-      chairman,
-      member1,
-      member2,
-      tabulator1: tabulator1 || null,
-      tabulator2: tabulator2 || null,
-      external: external || null,
-      session,
-      semester,
-      start: startDate,
-      end: endDate,
-      status: status || "active",
-    });
-
-    await writeAudit({
-      actor: new mongoose.Types.ObjectId(req.user.sub),
-      actorType: "teacher",
-      action: "committee.create",
-      entity: "ExamCommittee",
-      entityId: doc._id,
-      meta: { semester, session },
-    });
+    const doc = await committees.createCommittee(req.body, req.user.sub);
     return res.status(201).json({ data: doc });
   } catch (err) {
-    if (err.code === 11000) {
-      err.status = 409;
-      err.message = "Duplicate key";
-    }
     return next(err);
   }
 }
 
-// GET /api/committees/eligible-chairmen?session=<batchId> — teachers eligible to chair this batch.
+// GET /api/committees/eligible-chairmen?session=<batchId>&committee=<id being edited, optional>
 async function listEligibleChairmen(req, res, next) {
   try {
-    const result = await getChairmenForBatch(req.query.session);
+    const result = await getChairmenForBatch(req.query.session, req.query.committee || null);
     return res.json(result);
   } catch (err) {
     return next(err);
   }
 }
 
-// GET /api/committees — chairman sees all; others see only committees they belong to + active term.
+// GET /api/committees — chairman sees all; others see every committee they belong
+// to, including closed ones. ?mine=true limits the chairman to their own.
 async function listCommittees(req, res, next) {
   try {
-    const tid = new mongoose.Types.ObjectId(req.user.sub);
-    const isChairman = req.user.roles?.includes("chairman");
-    const now = new Date();
-    const startOfToday = startOfDayInTZ(now);
-    const filter = isChairman
-      ? {}
-      : {
-          status: "active",
-          start: { $lte: now },
-          end: { $gte: startOfToday },
-          $or: [
-            { chairman: tid },
-            { member1: tid },
-            { member2: tid },
-            { tabulator1: tid },
-            { tabulator2: tid },
-          ],
-        };
+    const isChairman = await committees.isDepartmentChairman(req.user.sub);
+    const filter =
+      isChairman && req.query.mine !== "true" ? {} : committees.membershipFilter(req.user.sub);
 
     if (req.query.session !== undefined) {
       if (!mongoose.isValidObjectId(req.query.session)) {
@@ -157,16 +80,15 @@ async function listCommittees(req, res, next) {
       filter.semester = start !== null ? { $in: [start, start + 1] } : semester;
     }
 
-    if (isChairman && (req.query.status === "active" || req.query.status === "inactive")) {
-      filter.status = req.query.status;
-    }
+    if (STATUSES.includes(req.query.status)) filter.status = req.query.status;
 
     const rows = await ExamCommittee.find(filter)
       .sort({ createdAt: -1 })
-      .populate("chairman member1 member2 tabulator1 tabulator2", "name email")
-      .populate("session", "session batch")
+      .populate(PEOPLE)
       .lean();
-    return res.json({ data: rows });
+    return res.json({
+      data: rows.map((row) => withPermissions(row, req.user.sub, isChairman)),
+    });
   } catch (err) {
     return next(err);
   }
@@ -241,50 +163,23 @@ async function getCurrentChairman(req, res, next) {
   }
 }
 
-const COMMITTEE_SLOTS = ["chairman", "member1", "member2", "tabulator1", "tabulator2"];
-
-function teacherIdOf(value) {
-  if (!value) return null;
-  return String(value._id || value);
-}
-
-async function isActiveChairman(teacherId) {
-  const doc = await DepartmentChairman.findOne({ teacher: teacherId, status: "active" })
-    .select("_id")
-    .lean();
-  return Boolean(doc);
-}
-
-// GET /api/committees/:id — chairman or any member of that committee.
+// GET /api/committees/:id — department chairman, or anyone on that committee.
 async function getCommittee(req, res, next) {
   try {
     const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) {
-      const err = new Error("Invalid id");
-      err.status = 400;
-      return next(err);
-    }
+    if (!mongoose.isValidObjectId(id)) throw httpError("Invalid id");
 
-    const doc = await ExamCommittee.findById(id)
-      .populate("chairman member1 member2 tabulator1 tabulator2", "name email")
-      .populate("session", "session batch")
-      .lean();
-    if (!doc) {
-      const err = new Error("Committee not found");
-      err.status = 404;
-      return next(err);
-    }
+    const doc = await ExamCommittee.findById(id).populate(PEOPLE).lean();
+    if (!doc) throw httpError("Committee not found", 404);
 
-    const tid = String(req.user.sub);
-    const isMember = COMMITTEE_SLOTS.some((slot) => teacherIdOf(doc[slot]) === tid);
-    const chairman = await isActiveChairman(new mongoose.Types.ObjectId(tid));
-    if (!isMember && !chairman) {
-      const err = new Error("Forbidden");
-      err.status = 403;
-      return next(err);
+    const isChairman = await committees.isDepartmentChairman(req.user.sub);
+    const wasChairman = (doc.pastChairmen || []).some(
+      (past) => String(past.teacher) === String(req.user.sub)
+    );
+    if (!isChairman && !wasChairman && !committees.isCommitteeMember(doc, req.user.sub)) {
+      throw httpError("Forbidden", 403);
     }
-
-    return res.json({ data: doc });
+    return res.json({ data: withPermissions(doc, req.user.sub, isChairman) });
   } catch (err) {
     return next(err);
   }
@@ -293,99 +188,23 @@ async function getCommittee(req, res, next) {
 // PATCH /api/committees/:id — chairman only. Partial update, re-validated.
 async function updateCommittee(req, res, next) {
   try {
-    const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) {
-      const err = new Error("Invalid id");
-      err.status = 400;
-      return next(err);
-    }
-
-    const doc = await ExamCommittee.findById(id);
-    if (!doc) {
-      const err = new Error("Committee not found");
-      err.status = 404;
-      return next(err);
-    }
-
-    const has = (key) => Object.prototype.hasOwnProperty.call(req.body, key);
-
-    const chairman = req.body.chairman ?? doc.chairman;
-    const member1 = req.body.member1 ?? doc.member1;
-    const member2 = req.body.member2 ?? doc.member2;
-    const tabulator1 = has("tabulator1") ? req.body.tabulator1 : doc.tabulator1;
-    const tabulator2 = has("tabulator2") ? req.body.tabulator2 : doc.tabulator2;
-    const session = req.body.session ?? doc.session;
-    const semester = req.body.semester ?? doc.semester;
-    const startDate = req.body.start ? new Date(req.body.start) : doc.start;
-    const endDate = req.body.end ? new Date(req.body.end) : doc.end;
-    const status = req.body.status ?? doc.status;
-
-    const ids = [chairman, member1, member2];
-    if (tabulator1) ids.push(tabulator1);
-    if (tabulator2) ids.push(tabulator2);
-    if (new Set(ids.map(String)).size !== ids.length) {
-      const err = new Error("Committee members must be distinct teachers");
-      err.status = 400;
-      return next(err);
-    }
-    await ensureActiveTeachers(ids);
-
-    if (!mongoose.isValidObjectId(session)) {
-      const err = new Error("Invalid session id");
-      err.status = 400;
-      return next(err);
-    }
-    const sessionDoc = await Session.findById(session).select("_id").lean();
-    if (!sessionDoc) {
-      const err = new Error("Session not found");
-      err.status = 404;
-      return next(err);
-    }
-
-    if (!(startDate < endDate)) {
-      const err = new Error("start must be before end");
-      err.status = 400;
-      return next(err);
-    }
-
-    await assertEligibleChairman(chairman, session, doc._id);
-    if (status === "active") {
-      await assertTwoSemesterTerm(session, semester, startDate, endDate, doc._id);
-    }
-
-    doc.chairman = chairman;
-    doc.member1 = member1;
-    doc.member2 = member2;
-    doc.tabulator1 = tabulator1 || null;
-    doc.tabulator2 = tabulator2 || null;
-    doc.session = session;
-    doc.semester = semester;
-    doc.start = startDate;
-    doc.end = endDate;
-    doc.status = status;
-    if (has("external")) doc.external = req.body.external;
-
-    await doc.save();
-
-    await writeAudit({
-      actor: new mongoose.Types.ObjectId(req.user.sub),
-      actorType: req.user.type === "admin" ? "admin" : "teacher",
-      action: "committee.update",
-      entity: "ExamCommittee",
-      entityId: doc._id,
-      meta: { updated: Object.keys(req.body) },
-    });
-
-    await doc.populate([
-      { path: "chairman member1 member2 tabulator1 tabulator2", select: "name email" },
-      { path: "session", select: "session batch" },
-    ]);
-    return res.json({ data: doc });
+    const doc = await committees.updateCommittee(req.params.id, req.body, req.user.sub);
+    await doc.populate(PEOPLE);
+    return res.json({ data: withPermissions(doc, req.user.sub, true) });
   } catch (err) {
-    if (err.code === 11000) {
-      err.status = 409;
-      err.message = "Duplicate key";
-    }
+    return next(err);
+  }
+}
+
+// PATCH /api/committees/:id/status — department chairman or the committee's own chairman.
+async function updateCommitteeStatus(req, res, next) {
+  try {
+    const { id } = req.params;
+    const doc = await committees.changeCommitteeStatus(id, req.body.status, req.user.sub);
+    await doc.populate(PEOPLE);
+    const isChairman = await committees.isDepartmentChairman(req.user.sub);
+    return res.json({ data: withPermissions(doc, req.user.sub, isChairman) });
+  } catch (err) {
     return next(err);
   }
 }
@@ -393,38 +212,9 @@ async function updateCommittee(req, res, next) {
 // DELETE /api/committees/:id — chairman only. Soft-deactivate, never delete.
 async function deactivateCommittee(req, res, next) {
   try {
-    const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) {
-      const err = new Error("Invalid id");
-      err.status = 400;
-      return next(err);
-    }
-
-    const doc = await ExamCommittee.findById(id);
-    if (!doc) {
-      const err = new Error("Committee not found");
-      err.status = 404;
-      return next(err);
-    }
-
-    if (doc.status !== "inactive") {
-      doc.status = "inactive";
-      await doc.save();
-      await writeAudit({
-        actor: new mongoose.Types.ObjectId(req.user.sub),
-        actorType: req.user.type === "admin" ? "admin" : "teacher",
-        action: "committee.deactivate",
-        entity: "ExamCommittee",
-        entityId: doc._id,
-        meta: { session: String(doc.session), semester: doc.semester },
-      });
-    }
-
-    await doc.populate([
-      { path: "chairman member1 member2 tabulator1 tabulator2", select: "name email" },
-      { path: "session", select: "session batch" },
-    ]);
-    return res.json({ data: doc });
+    const doc = await committees.changeCommitteeStatus(req.params.id, "inactive", req.user.sub);
+    await doc.populate(PEOPLE);
+    return res.json({ data: withPermissions(doc, req.user.sub, true) });
   } catch (err) {
     return next(err);
   }
@@ -436,6 +226,7 @@ export {
   listEligibleChairmen,
   getCommittee,
   updateCommittee,
+  updateCommitteeStatus,
   deactivateCommittee,
   changeChairman,
   getCurrentChairman,

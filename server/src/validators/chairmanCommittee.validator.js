@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { START_SEMESTERS } from "../services/committeeEligibility.js";
+import { externalSchema } from "./committee.validator.js";
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ObjectId");
 
@@ -11,6 +12,7 @@ const createChairmanCommitteeSchema = z.object({
   chairman: objectId,
   member1: objectId,
   member2: objectId,
+  external: externalSchema,
   session: objectId,
   // First semester of a fixed two-semester term (1 & 2, 3 & 4, ..., 9 & 10).
   semester: z.number().int().refine((value) => START_SEMESTERS.includes(value), {

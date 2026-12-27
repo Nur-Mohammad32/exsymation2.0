@@ -115,6 +115,7 @@ New fields on existing collections:
 | Routine | kind | theory / lab |
 | Routine | startsAt, endsAt | Exact period, used to detect clashes |
 | Routine | status, publishedAt | draft / published. Older rows without a status count as published |
+| Course Assignment | firstExaminers | The course teachers. Now recorded by the admin |
 | Notification | link | Page to open in the client |
 
 ## **Payment Rate**

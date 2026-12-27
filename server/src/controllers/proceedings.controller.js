@@ -3,7 +3,6 @@ import mongoose from "mongoose";
 import Proceedings from "../models/proceedings.model.js";
 import * as proceedings from "../services/proceedings.service.js";
 import { isCommitteeChairman } from "../services/committee.service.js";
-import { httpError } from "../services/committeeEligibility.js";
 import { DUTIES, UNITS } from "../config/duties.js";
 import { writeAudit } from "../utils/audit.js";
 
@@ -131,25 +130,4 @@ async function downloadPdf(req, res, next) {
   }
 }
 
-// GET and PUT /api/remunerations/rates — department chairman only.
-async function getRates(req, res, next) {
-  try {
-    return res.json({ data: await proceedings.getRates() });
-  } catch (err) {
-    return next(err);
-  }
-}
-
-async function putRates(req, res, next) {
-  try {
-    const wrong = req.body.rates.find((row) => !DUTIES[row.duty].units.includes(row.unit));
-    if (wrong) throw httpError(`${DUTIES[wrong.duty].label} cannot be paid ${UNITS[wrong.unit]}`);
-    const data = await proceedings.saveRates(req.body.rates);
-    await audit(req, "rates.save", undefined, req.body);
-    return res.json({ data });
-  } catch (err) {
-    return next(err);
-  }
-}
-
-export { getProceedings, generate, edit, verify, publish, listMine, downloadPdf, getRates, putRates };
+export { getProceedings, generate, edit, verify, publish, listMine, downloadPdf };

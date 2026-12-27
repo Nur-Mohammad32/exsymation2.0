@@ -1,5 +1,5 @@
 // Every paid duty, and how its quantity can be counted. No amounts live here:
-// rates are entered by the department chairman and start empty.
+// rates are entered by the admin and start empty.
 export const UNITS = {
   person: "per person",
   course: "per course",

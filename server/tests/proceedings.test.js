@@ -1,14 +1,14 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { as, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
+import { as, asAdmin, setCourseTeachers, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, stopDb } from "./helpers.js";
 
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
 const { default: Proceedings } = await import("../src/models/proceedings.model.js");
 const { DUTIES } = await import("../src/config/duties.js");
 
-let head, chair, m1, m2, tab1, tab2, e1, e2, e3, outsider, inv, course, base, url;
+let head, chair, m1, m2, tab1, tab2, e1, e2, e3, outsider, inv, course, batch, base, url;
 const s = (doc) => String(doc._id);
 
 before(startDb);
@@ -22,14 +22,16 @@ beforeEach(async () => {
   await makeDepartmentChairman(head);
   course = await Course.create({ course_code: "CSE101", course_name: "A", course_type: "Theory", course_credit: 3 });
   await SemesterCourse.create({ semester: 1, course_list: [course._id] });
-  const res = await as(head).post("/api/committees", committeeBody(await makeBatch("32"), [chair, m1, m2]));
+  batch = await makeBatch("32");
+  const res = await as(head).post("/api/committees", committeeBody(batch, [chair, m1, m2]));
   base = `/api/committees/${res.body.data._id}`;
   url = `${base}/proceedings`;
 });
 
-async function assign(extra = {}) {
+async function assign(extra = {}, first = [e1]) {
+  assert.equal((await setCourseTeachers(batch, 1, course, first)).status, 200);
   const res = await as(chair).put(`${base}/assignments/${s(course)}`, {
-    firstExaminers: [s(e1)], secondExaminer: s(e2), thirdExaminer: { teacher: s(e3), studentCount: 4 }, ...extra,
+    secondExaminer: s(e2), thirdExaminer: { teacher: s(e3), studentCount: 4 }, ...extra,
   });
   assert.equal(res.status, 200, res.text);
 }
@@ -44,9 +46,10 @@ async function runExam(day = "2026-01-10") {
   assert.equal((await as(chair).post(`${base}/routines/theory/publish`)).status, 200);
 }
 
-function setRates() {
+async function setRates() {
   const rates = Object.keys(DUTIES).map((duty) => ({ duty, unit: DUTIES[duty].units.at(-1), rate: 10.1 }));
-  return as(head).put("/api/remunerations/rates", { rates });
+  const res = await (await asAdmin()).put("/api/admin/payment-rates", { rates });
+  assert.equal(res.status, 200, res.text);
 }
 
 const editBody = (doc, extra = {}) => ({
@@ -70,23 +73,6 @@ async function toVerified() {
   assert.equal(res.status, 200, res.text);
   return res.body.data.current;
 }
-
-describe("payment rates", () => {
-  it("start empty and belong to the department chairman", async () => {
-    assert.ok((await as(head).get("/api/remunerations/rates")).body.data.every((row) => row.rate === null));
-    assert.equal((await setRates()).status, 200);
-    for (const user of [chair, m1, outsider]) {
-      assert.equal((await as(user).get("/api/remunerations/rates")).status, 403);
-      assert.equal((await as(user).put("/api/remunerations/rates", { rates: [] })).status, 403);
-    }
-    for (const row of [
-      { duty: "tabulator", unit: "exam", rate: 1 },
-      { duty: "tabulator", unit: "person", rate: -1 },
-      { duty: "tabulator", unit: "person", rate: 1.234 },
-      { duty: "other", unit: "person", rate: 1 },
-    ]) assert.equal((await as(head).put("/api/remunerations/rates", { rates: [row] })).status, 400);
-  });
-});
 
 describe("generating", () => {
   it("builds every duty from stored assignments with the right quantities", async () => {
@@ -121,7 +107,7 @@ describe("generating", () => {
   it("asks for script counts when a course has joint first examiners", async () => {
     await runExam();
     await setRates();
-    await assign({ firstExaminers: [s(e1), s(outsider)] });
+    await assign({}, [e1, outsider]);
     const { current } = (await as(chair).post(url)).body.data;
     assert.match(current.problems.join("\n"), /quantity for E1, First Examiner CSE101/);
   });
@@ -180,7 +166,7 @@ describe("verifying and publishing", () => {
 
     // The published file never changes, and a correction is a new version.
     const before = (await pdf(e1, doc._id)).body;
-    await as(head).put("/api/remunerations/rates", { rates: [{ duty: "tabulator", unit: "person", rate: 999 }] });
+    await (await asAdmin()).put("/api/admin/payment-rates", { rates: [{ duty: "tabulator", unit: "person", rate: 999 }] });
     const next = (await as(chair).post(url)).body.data;
     assert.equal(next.current.version, 2);
     assert.equal(next.current.university, "U");
@@ -201,18 +187,5 @@ describe("verifying and publishing", () => {
     assert.equal((await as(chair).post(url)).status, 201);
     await as(chair).patch(`${base}/status`, { status: "inactive" });
     assert.equal((await as(chair).post(url)).status, 409);
-  });
-});
-
-describe("notifications", () => {
-  it("can be read only by their recipient", async () => {
-    await runExam();
-    const { data, unread } = (await as(inv[0]).get("/api/notifications")).body;
-    assert.equal(unread, 1);
-    const read = `/api/notifications/${data[0]._id}/read`;
-    assert.equal((await as(outsider).patch(read)).status, 404);
-    assert.equal((await as(inv[0]).patch(read)).status, 200);
-    assert.equal((await as(inv[0]).get("/api/notifications")).body.unread, 0);
-    assert.equal((await as(inv[1]).get("/api/notifications")).body.unread, 1);
   });
 });

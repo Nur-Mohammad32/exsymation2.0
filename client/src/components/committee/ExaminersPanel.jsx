@@ -45,19 +45,17 @@ function withAssigned(teachers, people) {
 }
 
 function ExaminerForm({ row, teachers, onClose, onSave }) {
-  const [first, setFirst] = useState(
-    row.firstExaminers.length ? row.firstExaminers.map((t) => t._id) : [""]
-  );
+  const first = row.firstExaminers.map((teacher) => teacher._id);
   const [second, setSecond] = useState(row.secondExaminer?._id || "");
   const [third, setThird] = useState(row.thirdExaminer?.teacher._id || "");
   const [count, setCount] = useState(row.thirdExaminer?.studentCount ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const options = withAssigned(teachers, [
-    ...row.firstExaminers,
     row.secondExaminer,
     row.thirdExaminer?.teacher,
   ]);
+  const canAddThird = first.length > 0 && second;
   const chosen = [...first, second, third].filter(Boolean);
 
   async function submit(event) {
@@ -65,7 +63,6 @@ function ExaminerForm({ row, teachers, onClose, onSave }) {
     setBusy(true);
     setError(
       (await onSave(`assignments/${row.course._id}`, {
-        firstExaminers: first.filter(Boolean),
         secondExaminer: second || null,
         thirdExaminer: third
           ? { teacher: third, ...(count === "" ? {} : { studentCount: Number(count) }) }
@@ -78,24 +75,14 @@ function ExaminerForm({ row, teachers, onClose, onSave }) {
   return (
     <Modal title="Assign examiners" subtitle={`${row.course.course_code} · ${row.course.course_name}`} onClose={onClose}>
       <form onSubmit={submit}>
-        {first.map((value, index) => (
-          <TeacherSelect
-            key={index}
-            id={`first-${index}`}
-            label={index === 0 ? "First Examiner (teaches the course)" : `Joint First Examiner ${index + 1}`}
-            value={value}
-            onChange={(next) => setFirst(first.map((item, i) => (i === index ? next : item)))}
-            teachers={options}
-            exclude={chosen}
-          />
-        ))}
-        {first.length < 4 && (
-          <button type="button" onClick={() => setFirst([...first, ""])} className="mb-4 text-sm underline">
-            Add another teacher of this course
-          </button>
-        )}
+        <DetailRow label="First Examiner" value={names(row.firstExaminers)} />
+        <p className="mb-4 mt-1 text-xs text-[#8f8f9a]">
+          The First Examiner teaches the course. The admin records this under Course teachers.
+        </p>
         <TeacherSelect id="second" label="Second Examiner" value={second} onChange={setSecond} teachers={options} exclude={chosen} optional />
-        <TeacherSelect id="third" label="Third Examiner (only if needed)" value={third} onChange={setThird} teachers={options} exclude={chosen} optional />
+        {(canAddThird || third) && (
+          <TeacherSelect id="third" label="Third Examiner (only if needed)" value={third} onChange={setThird} teachers={options} exclude={chosen} optional />
+        )}
         {third && (
           <div className="mb-4">
             <label className={labelClass} htmlFor="count">

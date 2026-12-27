@@ -419,6 +419,8 @@ function CommitteeForm({
   const [chairman, setChairman] = useState(initialChairman);
   const [eligibleChairmen, setEligibleChairmen] = useState([]);
   const [chairmenLoading, setChairmenLoading] = useState(false);
+  // Teachers who are not on another active committee. null until loaded.
+  const [freeIds, setFreeIds] = useState(null);
   const [semester, setSemester] = useState(
     isEdit ? (startOfTerm(committee.semester) ?? 1) : 1
   );
@@ -453,10 +455,14 @@ function CommitteeForm({
     }
     let cancelled = false;
     setChairmenLoading(true);
-    api
-      .get("/api/committees/eligible-chairmen", { params: { session } })
-      .then(({ data }) => {
+    const params = { session, ...(isEdit ? { committee: committee._id } : {}) };
+    Promise.all([
+      api.get("/api/committees/eligible-chairmen", { params }),
+      api.get("/api/chairman/committees/eligible-teachers", { params }),
+    ])
+      .then(([{ data }, free]) => {
         if (cancelled) return;
+        setFreeIds(new Set((free.data?.eligible || []).map((teacher) => teacher.id)));
         const list = data?.eligible || [];
         setEligibleChairmen(list);
         setChairman((current) => {
@@ -473,7 +479,7 @@ function CommitteeForm({
     return () => {
       cancelled = true;
     };
-  }, [session, isEdit, initialChairman]);
+  }, [session, isEdit, initialChairman, committee]);
 
   const chairmanOptions = eligibleChairmen.map((teacher) => ({
     id: teacher.id,
@@ -488,7 +494,12 @@ function CommitteeForm({
     });
   }
 
-  const candidates = teachers.filter((teacher) => teacher.id !== chairman);
+  // Keep whoever is selected now, so an older committee still shows its members.
+  const candidates = teachers.filter(
+    (teacher) =>
+      teacher.id !== chairman &&
+      (!freeIds || freeIds.has(teacher.id) || teacher.id === member1 || teacher.id === member2)
+  );
 
   function optionsFor(excludeIds) {
     return candidates.filter((teacher) => !excludeIds.includes(teacher.id));
@@ -591,14 +602,14 @@ function CommitteeForm({
             ))}
           </select>
           <p className="mt-2 text-xs text-[#8f8f9a]">
-            Only eligible teachers are listed. A teacher can chair a batch only once and one
-            active committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
+            Only eligible teachers are listed. A teacher can chair a batch only once and can be
+            on only one active committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
             {Number(semester) + 1}).
           </p>
           {!chairmenLoading && session && eligibleChairmen.length === 0 && (
             <p className="mt-2 text-sm text-[#ffd9dc]">
               No eligible chairman remains. Every active teacher has already chaired this batch
-              or is chairing another active committee.
+              or is on another active committee.
             </p>
           )}
         </div>

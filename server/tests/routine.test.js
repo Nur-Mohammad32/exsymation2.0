@@ -16,7 +16,7 @@ after(stopDb);
 beforeEach(async () => {
   await clearDb();
   [head, chairA, chairB] = await Promise.all(["Head", "ChairA", "ChairB"].map((n) => makeTeacher(n)));
-  pool = await Promise.all(Array.from({ length: 14 }, (_, i) => makeTeacher(`T${i}`)));
+  pool = await Promise.all(Array.from({ length: 16 }, (_, i) => makeTeacher(`T${i}`)));
   await makeDepartmentChairman(head);
   [c1, c2, lab] = await Course.create([
     { course_code: "CSE101", course_name: "A", course_type: "Theory", course_credit: 3 },
@@ -24,14 +24,14 @@ beforeEach(async () => {
     { course_code: "CSE102", course_name: "L", course_type: "Lab", course_credit: 1 },
   ]);
   await SemesterCourse.create({ semester: 1, course_list: [c1, c2, lab].map((c) => c._id) });
-  const make = async (batch, chair) => {
-    const res = await as(head).post("/api/committees", committeeBody(batch, [chair, pool[12], pool[13]]));
+  const make = async (batch, chair, members) => {
+    const res = await as(head).post("/api/committees", committeeBody(batch, [chair, ...members]));
     assert.equal(res.status, 201, res.text);
     return `/api/committees/${res.body.data._id}`;
   };
   b32 = await makeBatch("32");
-  baseA = await make(b32, chairA);
-  baseB = await make(await makeBatch("34"), chairB);
+  baseA = await make(b32, chairA, [pool[12], pool[13]]);
+  baseB = await make(await makeBatch("34"), chairB, [pool[14], pool[15]]);
 });
 
 const exam = (extra = {}) => ({

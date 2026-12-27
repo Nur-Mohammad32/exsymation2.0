@@ -2,32 +2,15 @@ import crypto from "crypto";
 
 import { DUTIES } from "../config/duties.js";
 import ExamCommittee from "../models/examCommittee.model.js";
-import PaymentRate from "../models/paymentRate.model.js";
 import Proceedings from "../models/proceedings.model.js";
 import Routine from "../models/routine.model.js";
 import { isCommitteeChairman, isCommitteeMember, isDepartmentChairman } from "./committee.service.js";
 import { httpError, objectId } from "./committeeEligibility.js";
 import { listAssignments } from "./examAssignment.service.js";
 import { renderProceedings } from "./proceedingsPdf.js";
+import { getRates } from "./paymentRate.service.js";
 import { notify } from "./notification.service.js";
 import { scope, shape } from "./routine.service.js";
-
-async function getRates() {
-  const saved = new Map((await PaymentRate.find().lean()).map((row) => [row.duty, row]));
-  return Object.entries(DUTIES).map(([duty, { label, units }]) => {
-    const row = saved.get(duty);
-    return { duty, label, units, unit: row?.unit || units[0], rate: row?.rate ?? null };
-  });
-}
-
-async function saveRates(rates) {
-  await PaymentRate.bulkWrite(
-    rates.map(({ duty, unit, rate }) => ({
-      updateOne: { filter: { duty }, update: { $set: { unit, rate } }, upsert: true },
-    }))
-  );
-  return getRates();
-}
 
 // Reads the examination exactly as it is stored now.
 async function collect(committeeId) {
@@ -313,4 +296,4 @@ async function getPdf(id, teacherId) {
   return { doc, pdf: doc.pdf || (await renderProceedings(doc)) };
 }
 
-export { getRates, saveRates, problemsOf, generate, edit, verify, publish, getPdf };
+export { problemsOf, generate, edit, verify, publish, getPdf };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
-import { EmptyNote, ErrorBanner, inputClass, primaryButtonClass, serverError } from "./ui.jsx";
+import { EmptyNote, ErrorBanner, inputClass, primaryButtonClass, serverError } from "../chairman/ui.jsx";
 
 const UNIT_LABELS = { person: "per person", course: "per course", student: "per student", exam: "per exam" };
 
@@ -16,7 +16,7 @@ export default function RatesPanel() {
   useEffect(() => {
     let cancelled = false;
     api
-      .get("/api/remunerations/rates")
+      .get("/api/admin/payment-rates")
       .then(({ data }) => {
         if (!cancelled) setRows(toRows(data.data));
       })
@@ -38,11 +38,11 @@ export default function RatesPanel() {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.put("/api/remunerations/rates", {
+      const { data } = await api.put("/api/admin/payment-rates", {
         rates: rows.map(({ duty, unit, rate }) => ({ duty, unit, rate: rate === "" ? null : Number(rate) })),
       });
       setRows(toRows(data.data));
-      setNotice("Rates saved. They apply to documents generated from now on.");
+      setNotice("Rates saved.");
     } catch (err) {
       setError(serverError(err, "Could not save the rates"));
     } finally {
@@ -54,7 +54,7 @@ export default function RatesPanel() {
     <div>
       <h1 className="text-2xl font-bold">Payment rates</h1>
       <p className="mb-6 mt-1 text-[15px] text-[#b9b9c2]">
-        Used in the কার্যবিবরণী. Leave a rate empty if it is not decided. Enter 0 if the duty is unpaid.
+        What each examination duty pays. Leave a rate empty if it is not decided. Enter 0 if the duty is unpaid.
       </p>
       <ErrorBanner>{error}</ErrorBanner>
       {rows ? (

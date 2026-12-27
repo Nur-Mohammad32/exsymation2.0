@@ -1,15 +1,17 @@
 // Local only: the real API on an in-memory database with sample accounts.
 // Run: node tests/dev-server.mjs   (password for every account: Password123)
-import { committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, startDb, as } from "./helpers.js";
+import { committeeBody, makeBatch, makeDepartmentChairman, makeTeacher, setCourseTeachers, startDb, as } from "./helpers.js";
 
 const { default: app } = await import("../src/app.js");
+const { default: Admin } = await import("../src/models/admin.model.js");
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
 const { hashPassword } = await import("../src/utils/password.util.js");
 
 await startDb();
 const passwordHash = await hashPassword("Password123");
-const names = ["head", "chair", "member1", "member2", "teacher5", "teacher6", "teacher7", "teacher8", "teacher9", "teacher10", "teacher11", "teacher12"];
+await Admin.create({ username: "admin", passwordHash });
+const names = ["head", "chair", "member1", "member2", "teacher5", "teacher6", "teacher7", "teacher8", "teacher9", "teacher10", "teacher11", "teacher12", "teacher13", "teacher14"];
 const people = {};
 for (const name of names) {
   people[name] = await makeTeacher(`Dr. ${name}`, { email: `${name}@example.com`, passwordHash });
@@ -33,15 +35,15 @@ if (res.status !== 201) throw new Error(res.text);
 const id = (name) => String(people[name]._id);
 const second = await as(people.head).post(
   "/api/committees",
-  committeeBody(finished, [people.teacher12, people.member1, people.member2])
+  committeeBody(finished, [people.teacher12, people.teacher13, people.teacher14])
 );
 const base = `/api/committees/${second.body.data._id}`;
 const run = as(people.teacher12);
 await run.put(`${base}/tabulators`, { tabulator1: id("teacher5"), tabulator2: id("teacher6") });
 for (const [i, course] of courses.entries()) {
   const kind = course.course_type.toLowerCase();
+  await setCourseTeachers(finished, 1, course, [people.teacher7]);
   await run.put(`${base}/assignments/${course._id}`, {
-    firstExaminers: [id("teacher7")],
     secondExaminer: id("teacher8"),
     thirdExaminer: i === 0 ? { teacher: id("teacher9"), studentCount: 6 } : null,
   });
@@ -54,5 +56,9 @@ for (const [i, course] of courses.entries()) {
   });
 }
 for (const kind of ["theory", "lab"]) await run.post(`${base}/routines/${kind}/publish`);
-
-app.listen(3000, () => console.log("ready"));
+for (const course of courses) await setCourseTeachers(batch, 1, course, [people.teacher7]);
+const port = process.env.PORT || 3000;
+app.listen(port, (err) => {
+  if (err) throw err;
+  console.log("ready");
+});

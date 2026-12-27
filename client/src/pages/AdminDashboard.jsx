@@ -4,6 +4,8 @@ import { useAdminAuth } from "../auth/AdminAuthContext.jsx";
 import TeachersPanel from "../components/admin/TeachersPanel.jsx";
 import ChairmanPanel from "../components/admin/ChairmanPanel.jsx";
 import CoursesPanel from "../components/admin/CoursesPanel.jsx";
+import CourseTeachersPanel from "../components/admin/CourseTeachersPanel.jsx";
+import RatesPanel from "../components/admin/RatesPanel.jsx";
 import BatchesPanel from "../components/admin/BatchesPanel.jsx";
 import ChangePasswordPanel from "../components/admin/ChangePasswordPanel.jsx";
 
@@ -13,6 +15,8 @@ const NAV = [
   { key: "chairman", label: "Chairman" },
   { key: "courses", label: "Courses" },
   { key: "batches", label: "Batches" },
+  { key: "course-teachers", label: "Course teachers" },
+  { key: "rates", label: "Payment rates" },
   { key: "change-password", label: "Change password" },
 ];
 
@@ -68,6 +72,10 @@ export default function AdminDashboard() {
             <CoursesPanel />
           ) : selected === "batches" ? (
             <BatchesPanel />
+          ) : selected === "course-teachers" ? (
+            <CourseTeachersPanel />
+          ) : selected === "rates" ? (
+            <RatesPanel />
           ) : selected === "change-password" ? (
             <ChangePasswordPanel />
           ) : (

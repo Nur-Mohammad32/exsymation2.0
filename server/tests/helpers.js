@@ -12,7 +12,8 @@ const { default: app } = await import("../src/app.js");
 const { default: Teacher } = await import("../src/models/teacher.model.js");
 const { default: Session } = await import("../src/models/session.model.js");
 const { default: DepartmentChairman } = await import("../src/models/departmentChairman.model.js");
-const { signTeacherAccess } = await import("../src/utils/jwt.js");
+const { default: Admin } = await import("../src/models/admin.model.js");
+const { signAdminAccess, signTeacherAccess } = await import("../src/utils/jwt.js");
 
 let mongo;
 let counter = 0;
@@ -53,7 +54,26 @@ export function makeDepartmentChairman(teacher) {
 
 // Calls the real app as a teacher. A fresh IP per call keeps the rate limiter quiet.
 export function as(teacher) {
-  const token = signTeacherAccess(teacher._id, ["teacher"]);
+  return callWith(signTeacherAccess(teacher._id, ["teacher"]));
+}
+
+export async function asAdmin() {
+  counter += 1;
+  const admin = await Admin.create({ username: `admin${counter}`, passwordHash: "not-used" });
+  return callWith(signAdminAccess(admin._id));
+}
+
+// The admin records who teaches a course, which makes them its First Examiner.
+export async function setCourseTeachers(batch, semester, course, teachers) {
+  const admin = await asAdmin();
+  return admin.put(`/api/admin/course-teachers/${course._id}`, {
+    batch: String(batch._id),
+    semester,
+    teachers: teachers.map((teacher) => String(teacher._id)),
+  });
+}
+
+function callWith(token) {
   const call = (method) => (url, body) => {
     counter += 1;
     const agent = request(app);

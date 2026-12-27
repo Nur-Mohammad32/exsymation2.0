@@ -5,6 +5,7 @@ import Routine, { PUBLISHED } from "../models/routine.model.js";
 import Teacher from "../models/teacher.model.js";
 import {
   MAX_SEMESTER,
+  busyTeachers,
   listEligibleChairmen as getChairmenForBatch,
   termOfSemester,
   termStart,
@@ -245,21 +246,29 @@ async function getChairmanCommittee(req, res, next) {
 }
 
 // GET /api/chairman/committees/eligible-teachers — who may be assigned right now.
-// Any active teacher can be a member. `canChair` marks who may be chairman of the batch.
+// Teachers on another active committee are unavailable. ?committee=<id> is the one being
+// edited. `canChair` marks who may also be chairman of the batch.
 async function listEligibleTeachers(req, res, next) {
   try {
     const teachers = await Teacher.find({ status: "active" }).sort({ name: 1 }).select("name").lean();
+    const exclude = req.query.committee || null;
+    const busy = await busyTeachers(exclude);
     const blocked = new Map();
     if (req.query.session !== undefined) {
-      const { unavailable } = await getChairmenForBatch(req.query.session);
+      const { unavailable } = await getChairmenForBatch(req.query.session, exclude);
       for (const teacher of unavailable) blocked.set(teacher.id, teacher.reason);
     }
-    const eligible = teachers.map((teacher) => {
+    const eligible = [];
+    const unavailable = [];
+    for (const teacher of teachers) {
       const id = String(teacher._id);
+      const item = { id, name: teacher.name };
       const chairReason = blocked.get(id) || null;
-      return { id, name: teacher.name, canChair: !chairReason, chairReason };
-    });
-    return res.json({ eligible, unavailable: [], total: teachers.length });
+      if (busy.has(id)) {
+        unavailable.push({ ...item, reason: "Already on another active exam committee" });
+      } else eligible.push({ ...item, canChair: !chairReason, chairReason });
+    }
+    return res.json({ eligible, unavailable, total: teachers.length });
   } catch (err) {
     return next(err);
   }

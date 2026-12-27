@@ -4,7 +4,6 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import TeachersPanel from "../components/chairman/TeachersPanel.jsx";
 import BatchesPanel from "../components/chairman/BatchesPanel.jsx";
 import CommitteesPanel from "../components/chairman/CommitteesPanel.jsx";
-import RatesPanel from "../components/chairman/RatesPanel.jsx";
 import OverviewPanel from "../components/chairman/OverviewPanel.jsx";
 
 const NAV = [
@@ -12,7 +11,6 @@ const NAV = [
   { key: "teachers", label: "Teachers" },
   { key: "batches", label: "Batches" },
   { key: "committees", label: "Exam committees" },
-  { key: "rates", label: "Payment rates" },
 ];
 
 const TITLES = {
@@ -20,7 +18,6 @@ const TITLES = {
   teachers: "Teachers",
   batches: "Batches",
   committees: "Exam committees",
-  rates: "Payment rates",
 };
 
 export default function ChairmanDashboard() {
@@ -81,8 +78,6 @@ export default function ChairmanDashboard() {
               <BatchesPanel />
             ) : selected === "committees" ? (
               <CommitteesPanel />
-            ) : selected === "rates" ? (
-              <RatesPanel />
             ) : (
               <OverviewPanel onNavigate={setSelected} />
             )}

@@ -104,3 +104,38 @@
 | username | String |
 | password | String |
 
+## **Exam committee workflow (added December 2026)**
+
+New fields on existing collections:
+
+| Collection | Field | Meaning |
+| :---- | :---- | :---- |
+| Exam Committee | status | active / completed / inactive |
+| Exam Committee | pastChairmen | Replaced chairmen: teacher, replacedAt |
+| Routine | kind | theory / lab |
+| Routine | startsAt, endsAt | Exact period, used to detect clashes |
+| Routine | status, publishedAt | draft / published. Older rows without a status count as published |
+| Notification | link | Page to open in the client |
+
+## **Payment Rate**
+
+| Attribute | Type |
+| :---- | :---- |
+| duty | One of the duties in server/src/config/duties.js |
+| unit | person / course / student / exam |
+| rate | Number, or null when not set |
+
+## **Proceedings (কার্যবিবরণী)**
+
+| Attribute | Type |
+| :---- | :---- |
+| committee | Exam Committee id |
+| version, revision | Number |
+| status | draft / verified / published |
+| university, department, remarks | Text |
+| snapshot | Copy of the examination when generated |
+| lines | One row per person and duty: teacher, duty, unit, quantity, rate |
+| recipients | Teachers who can open it once published |
+| pdf | The published file |
+
+Individual bills can later be built from the lines of a published document.

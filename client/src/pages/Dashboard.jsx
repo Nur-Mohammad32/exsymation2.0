@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import Notifications from "../components/Notifications.jsx";
 import { formatDate } from "../components/chairman/ui.jsx";
 
 export default function Dashboard() {
@@ -71,6 +72,8 @@ export default function Dashboard() {
             : `${duties.length} invigilation ${duties.length === 1 ? "duty" : "duties"} · ${assignments.length} examiner ${assignments.length === 1 ? "assignment" : "assignments"}`}
         </p>
 
+        <Notifications />
+
         {upcoming.length > 0 && (
           <section className="mb-6 text-left" aria-label="Upcoming invigilation duties">
             <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
@@ -110,6 +113,12 @@ export default function Dashboard() {
                 : "Open exam committees"}
             </Link>
           )}
+          <Link
+            to="/documents"
+            className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-center text-base font-semibold text-[#f2f2f4]"
+          >
+            Published documents
+          </Link>
           <Link
             to="/change-password"
             className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-center text-base font-semibold text-[#f2f2f4]"

@@ -17,7 +17,10 @@ import {
 import {
   requireCommitteeAccess,
   requireCommitteeChairman,
+  requireProceedingsChairman,
 } from "../middlewares/committee.middleware.js";
+import * as proceedings from "../controllers/proceedings.controller.js";
+import { editSchema, revisionSchema } from "../validators/proceedings.validator.js";
 import {
   getAssignments,
   listTeachers,
@@ -77,6 +80,15 @@ router.post("/:id/routines/:kind", kind, requireCommitteeChairman, validate(rout
 router.post("/:id/routines/:kind/publish", kind, requireCommitteeChairman, publish);
 router.put("/:id/routines/:routineId", requireCommitteeChairman, validate(routineSchema), putRoutine);
 router.delete("/:id/routines/:routineId", requireCommitteeChairman, removeRoutine);
+
+// কার্যবিবরণী. Members see its progress and published versions; only the chairman sees drafts.
+const document = "/:id/proceedings/:proceedingsId";
+const revision = validate(revisionSchema);
+router.get("/:id/proceedings", requireCommitteeAccess, proceedings.getProceedings);
+router.post("/:id/proceedings", requireProceedingsChairman, proceedings.generate);
+router.put(document, requireProceedingsChairman, validate(editSchema), proceedings.edit);
+router.post(`${document}/verify`, requireProceedingsChairman, revision, proceedings.verify);
+router.post(`${document}/publish`, requireProceedingsChairman, revision, proceedings.publish);
 
 // Chairman handover moved to admin-only: POST /api/admin/chairmen/change.
 

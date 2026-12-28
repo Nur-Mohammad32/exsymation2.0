@@ -17,7 +17,6 @@ const TEACHER = {
     { to: "/documents", icon: "inbox", label: "কার্যবিবরণী (Meeting Minutes)" },
     { to: "/history", icon: "history", label: "Teaching history" },
     { to: "/committees", icon: "badge", label: "Assigned committees" },
-    { to: "/bills", icon: "receipt", label: "Generate bill" },
     { to: "/change-password", icon: "lock", label: "Change password" },
   ],
 };
@@ -32,36 +31,48 @@ const DEPARTMENT = {
   ],
 };
 
-// The committee pages open the committee being viewed, or else the one the teacher runs now.
-function committeeSection(committees, pathname) {
+const manages = (row) => row.permissions.isCommitteeChairman;
+
+// One group for the committees the teacher chairs and one for those they only belong to. Each opens the committee
+// being viewed if it is of that kind, or else the current one, so viewing one never takes away the other's options.
+function committeeSections(committees, pathname) {
   const openId = pathname.match(/^\/committees\/([^/]+)/)?.[1];
-  const manages = (row) => row.permissions.isCommitteeChairman;
-  const target =
-    committees.find((row) => row._id === openId) ||
-    committees.find((row) => row.permissions.canManageExam) ||
-    committees.find(manages) ||
-    committees.find((row) => row.status === "active") ||
-    committees[0];
-  const base = `/committees/${target._id}`;
-  const overview = { to: base, icon: "home", label: "Committee overview" };
-  const assignments = { to: `${base}/assignments`, icon: "clipboard", label: "Committee Assignments", nested: true };
-  if (!committees.some(manages)) {
-    return {
+  const viewed = (row) => row._id === openId;
+  const active = (row) => row.status === "active";
+  const own = committees.filter(manages);
+  const others = committees.filter((row) => !manages(row));
+  const sections = [];
+
+  const chaired = own.find(viewed) || own.find((row) => row.permissions.canManageExam) || own[0];
+  if (chaired) {
+    const base = `/committees/${chaired._id}`;
+    sections.push({
+      title: "Exam Committee Chairman",
+      note: "Managing your exam committee",
+      items: [
+        { to: base, icon: "home", label: "Committee overview" },
+        { to: `${base}/assignments`, icon: "clipboard", label: "Committee Assignments", nested: true },
+        { to: `${base}/routine`, icon: "calendar", label: "Routine Management", nested: true },
+        { to: `${base}/minutes`, icon: "document", label: "Create & Send Meeting Minutes (কার্যবিবরণী)", nested: true },
+      ],
+    });
+  }
+
+  // A chairman's old memberships stay under "Assigned committees" until one is opened.
+  const joined = others.find(viewed) || others.find(active) || (chaired ? null : others[0]);
+  if (joined) {
+    const base = `/committees/${joined._id}`;
+    sections.push({
       title: "Exam Committee Member",
       note: "View only",
-      items: [overview, assignments, { to: `${base}/routine`, icon: "calendar", label: "Exam Routine", nested: true }],
-    };
+      items: [
+        { to: base, icon: "home", label: "Committee overview" },
+        { to: `${base}/assignments`, icon: "clipboard", label: "Committee Assignments", nested: true },
+        { to: `${base}/routine`, icon: "calendar", label: "Exam Routine", nested: true },
+      ],
+    });
   }
-  return {
-    title: "Exam Committee Chairman",
-    note: "Managing your exam committee",
-    items: [
-      overview,
-      assignments,
-      { to: `${base}/routine`, icon: "calendar", label: "Routine Management", nested: true },
-      { to: `${base}/minutes`, icon: "document", label: "Create & Send Meeting Minutes (কার্যবিবরণী)", nested: true },
-    ],
-  };
+  return sections;
 }
 
 const isOpen = ({ to, nested }, pathname) => pathname === to || (nested && pathname.startsWith(`${to}/`));
@@ -115,7 +126,7 @@ function Shell() {
   // One group per role, the special responsibilities first and the teacher's own work last.
   const sections = [];
   if (roles.includes("chairman")) sections.push(DEPARTMENT);
-  if (committees?.length > 0) sections.push(committeeSection(committees, pathname));
+  if (committees) sections.push(...committeeSections(committees, pathname));
   sections.push(TEACHER);
   const section = sections.find(({ items }) => items.some((item) => isOpen(item, pathname)));
   const label = section?.items.find((item) => isOpen(item, pathname)).label || "Dashboard";

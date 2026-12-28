@@ -84,7 +84,7 @@ export default function BillPanel({ doc, onChanged }) {
             disabled={busy}
             className={bill ? ghostButtonClass : primaryButtonClass}
           >
-            {busy ? "Generating…" : bill ? "Generate again" : "Generate bill"}
+            {busy ? "Generating…" : bill ? "Generate bill again" : "Generate bill"}
           </button>
         )}
         {bill && (

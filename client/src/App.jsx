@@ -8,7 +8,6 @@ import AdminProtectedRoute from "./components/AdminProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
 import AdminLogin from "./pages/AdminLogin.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
-import Bills from "./pages/Bills.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import CommitteeList from "./pages/CommitteeList.jsx";
 import CommitteePage from "./pages/CommitteePage.jsx";
@@ -77,7 +76,8 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/documents" element={<Documents />} />
             <Route path="/history" element={<TeachingHistory />} />
-            <Route path="/bills" element={<Bills />} />
+            {/* Bills are made below each কার্যবিবরণী. Old links still work. */}
+            <Route path="/bills" element={<Navigate to="/documents" replace />} />
             <Route path="/change-password" element={<ChangePassword />} />
             <Route path="/chairman" element={forChairman(<DepartmentOverview />)} />
             <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />

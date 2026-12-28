@@ -9,18 +9,17 @@ import AdminLogin from "./pages/AdminLogin.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
 import Bills from "./pages/Bills.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
+import CommitteeList from "./pages/CommitteeList.jsx";
 import CommitteePage from "./pages/CommitteePage.jsx";
+import DepartmentOverview from "./pages/DepartmentOverview.jsx";
 import Documents from "./pages/Documents.jsx";
-import Home from "./pages/Home.jsx";
+import Landing from "./pages/Landing.jsx";
 import Profile from "./pages/Profile.jsx";
+import Responsibilities from "./pages/Responsibilities.jsx";
 import TeacherLayout from "./pages/TeacherLayout.jsx";
 import BatchesPanel from "./components/chairman/BatchesPanel.jsx";
 import CommitteesPanel from "./components/chairman/CommitteesPanel.jsx";
 import TeachersPanel from "./components/chairman/TeachersPanel.jsx";
-import CommitteeOverview from "./components/committee/CommitteeOverview.jsx";
-import ExaminersPanel from "./components/committee/ExaminersPanel.jsx";
-import ProceedingsPanel from "./components/committee/ProceedingsPanel.jsx";
-import RoutinePanel from "./components/committee/RoutinePanel.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 
 function PublicOnly({ children }) {
@@ -54,7 +53,6 @@ function AdminPublicOnly({ children }) {
 }
 
 const forChairman = (panel) => <ProtectedRoute roles={["chairman"]}>{panel}</ProtectedRoute>;
-const committeePage = (Panel) => <CommitteePage Panel={Panel} />;
 
 export default function App() {
   return (
@@ -78,20 +76,18 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Landing />} />
+          <Route path="/teacher" element={<Responsibilities />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/documents" element={<Documents />} />
           <Route path="/bills" element={<Bills />} />
           <Route path="/change-password" element={<ChangePassword />} />
+          <Route path="/chairman" element={forChairman(<DepartmentOverview />)} />
           <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />
           <Route path="/chairman/batches" element={forChairman(<BatchesPanel />)} />
           <Route path="/chairman/committees" element={forChairman(<CommitteesPanel />)} />
-          <Route path="/committees" element={committeePage(CommitteeOverview)} />
-          <Route path="/committees/examiners" element={committeePage(ExaminersPanel)} />
-          {/* Keys, so moving between the two routines starts fresh. */}
-          <Route path="/committees/theory" element={<CommitteePage key="theory" Panel={RoutinePanel} kind="theory" />} />
-          <Route path="/committees/lab" element={<CommitteePage key="lab" Panel={RoutinePanel} kind="lab" />} />
-          <Route path="/committees/proceedings" element={committeePage(ProceedingsPanel)} />
+          <Route path="/committees" element={<CommitteeList />} />
+          <Route path="/committees/:committeeId/:group?/:view?" element={<CommitteePage />} />
         </Route>
         <Route
           path="/admin/login"

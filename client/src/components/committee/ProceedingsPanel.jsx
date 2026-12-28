@@ -240,7 +240,8 @@ const ASK = {
   },
 };
 
-export default function ProceedingsPanel({ committee }) {
+// Three views of one document: "generate" to prepare it, "preview", and "send".
+export default function ProceedingsPanel({ committee, view }) {
   const canEdit = committee.permissions.isCommitteeChairman && committee.status !== "inactive";
   const base = `/api/committees/${committee._id}/proceedings`;
   const [{ data, teachers }, setLoaded] = useState({ data: null, teachers: [] });
@@ -324,7 +325,15 @@ export default function ProceedingsPanel({ committee }) {
         </EmptyNote>
       )}
 
-      {canEdit && !current && (
+      {canEdit && !current && view !== "generate" && (
+        <EmptyNote>
+          {published.length > 0
+            ? "There is no draft in progress for this semester."
+            : "Generate the document first. It will appear here."}
+        </EmptyNote>
+      )}
+
+      {canEdit && !current && view === "generate" && (
         <Card className="mb-6">
           <p className="mb-3 text-[15px] text-[#b9b9c2]">
             {published.length > 0
@@ -343,10 +352,12 @@ export default function ProceedingsPanel({ committee }) {
             <h2 className="text-xl font-bold">কার্যবিবরণী</h2>
             <Badge tone={TONES[current.status]}>{STATUS[current.status]}</Badge>
             <div className="ml-auto flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAsking("regenerate")} disabled={busy} className={ghostButtonClass}>
-                Generate again
-              </button>
-              {current.status === "draft" ? (
+              {view === "generate" && (
+                <button type="button" onClick={() => setAsking("regenerate")} disabled={busy} className={ghostButtonClass}>
+                  Generate again
+                </button>
+              )}
+              {view === "send" && (current.status === "draft" ? (
                 <button
                   type="button"
                   onClick={() => step("verify", "Finalized. You can send it now.")}
@@ -364,11 +375,11 @@ export default function ProceedingsPanel({ committee }) {
                 >
                   Send
                 </button>
-              )}
+              ))}
             </div>
           </div>
 
-          {current.problems.length > 0 && (
+          {view !== "preview" && current.problems.length > 0 && (
             <Card className="mb-6">
               <h3 className="mb-2 font-semibold">Finish these before {current.status === "draft" ? "finalizing" : "sending"}</h3>
               <ul className="list-disc pl-5 text-sm text-[#ffd9dc]">
@@ -384,15 +395,18 @@ export default function ProceedingsPanel({ committee }) {
             </p>
           )}
 
-          <Section title="Will be sent to" count={current.recipients.length}>
-            <p className="text-sm">
-              {current.recipients.map((row) => row.name).join(", ") || "Nobody yet"}
-              <span className="mt-1 block text-[#b9b9c2]">
-                Taken from the names below. Each teacher gets one notification.
-              </span>
-            </p>
-          </Section>
-          <Section title="Details">
+          {view === "send" && (
+            <Section title="Will be sent to" count={current.recipients.length}>
+              <p className="text-sm">
+                {current.recipients.map((row) => row.name).join(", ") || "Nobody yet"}
+                <span className="mt-1 block text-[#b9b9c2]">
+                  The teachers named in the document. Each gets one notification.
+                </span>
+              </p>
+            </Section>
+          )}
+          {/* Hidden, not removed, so unsaved typing survives a look at another view. */}
+          <div hidden={view !== "generate"}>
             <Editor
               key={`${current._id}-${current.revision}`}
               doc={current}
@@ -401,14 +415,14 @@ export default function ProceedingsPanel({ committee }) {
               onDirty={setDirty}
               onSave={(body) => run(() => api.put(`${base}/${current._id}`, body), "Saved. The preview is up to date.")}
             />
-          </Section>
-          <Section title="Preview">
-            <PdfViewer path={`/api/proceedings/${current._id}/pdf`} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-semester-${semester}-draft.pdf`} />
-          </Section>
+          </div>
+          {view === "preview" && (
+              <PdfViewer path={`/api/proceedings/${current._id}/pdf`} revision={current.revision} filename={`proceedings-batch-${committee.session?.batch}-semester-${semester}-draft.pdf`} />
+          )}
         </>
       )}
 
-      {published.length > 0 && (
+      {view !== "generate" && published.length > 0 && (
         <Section title="Sent" count={published.length}>
           {published.map((row) => (
             <Card key={row._id} className="mb-2 flex items-center justify-between gap-3">

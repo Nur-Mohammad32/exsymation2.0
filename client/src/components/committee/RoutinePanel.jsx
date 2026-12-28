@@ -172,7 +172,30 @@ function RoutineForm({ kind, base, routine, courses, limits, onClose, onSaved })
   );
 }
 
-export default function RoutinePanel({ committee, kind }) {
+// Exams are prepared in the "generate" view and made official in the "publish" view.
+export default function RoutinePanel({ committee, view }) {
+  const [kind, setKind] = useState("theory");
+  return (
+    <div>
+      <div role="group" aria-label="Kind of exam" className="mb-6 flex gap-2">
+        {Object.entries(LABELS).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={kind === key}
+            onClick={() => setKind(key)}
+            className={kind === key ? primaryButtonClass : ghostButtonClass}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <Routine key={`${kind}-${view}`} committee={committee} kind={kind} publishing={view === "publish"} />
+    </div>
+  );
+}
+
+function Routine({ committee, kind, publishing }) {
   const canEdit = committee.permissions.canManageExam;
   const base = `/api/committees/${committee._id}`;
   const [data, setData] = useState(null);
@@ -207,11 +230,11 @@ export default function RoutinePanel({ committee, kind }) {
     setBusy(true);
     setAskError("");
     try {
-      const publishing = asking === "publish";
-      const res = publishing
+      const isPublish = asking === "publish";
+      const res = isPublish
         ? await api.post(`${base}/routines/${kind}/publish`)
         : await api.delete(`${base}/routines/${asking._id}`);
-      saved(res.data.data, publishing ? "Routine published." : "Exam deleted.");
+      saved(res.data.data, isPublish ? "Routine published." : "Exam deleted.");
     } catch (err) {
       setAskError(serverError(err, "That did not work"));
     } finally {
@@ -240,17 +263,25 @@ export default function RoutinePanel({ committee, kind }) {
         count={data.routines.length}
         action={
           canEdit && (
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setForm({})} className={ghostButtonClass}>
+            publishing ? (
+              <button type="button" onClick={() => ask("publish")} disabled={drafts === 0} className={primaryButtonClass}>
+                Publish {kind} routine
+              </button>
+            ) : (
+              <button type="button" onClick={() => setForm({})} className={primaryButtonClass}>
                 Add exam
               </button>
-              <button type="button" onClick={() => ask("publish")} disabled={drafts === 0} className={primaryButtonClass}>
-                Publish
-              </button>
-            </div>
+            )
           )
         }
       >
+        {canEdit && data.routines.length > 0 && (
+          <p className="mb-3 text-sm text-[#b9b9c2]">
+            {drafts === 0
+              ? "Every exam here is published."
+              : `${drafts} draft ${drafts === 1 ? "exam is" : "exams are"} not published yet.`}
+          </p>
+        )}
         {data.routines.length === 0 ? (
           <EmptyNote>No {kind} exams have been scheduled yet.</EmptyNote>
         ) : (
@@ -292,7 +323,7 @@ export default function RoutinePanel({ committee, kind }) {
                       <Badge tone={row.status === "published" ? "success" : "default"}>{row.status}</Badge>
                     </td>
                     <td className="px-4 py-3">
-                      {canEdit && (
+                      {canEdit && !publishing && (
                         <div className="flex gap-2">
                           <button type="button" onClick={() => setForm({ routine: row })} className={ghostButtonClass}>
                             Edit

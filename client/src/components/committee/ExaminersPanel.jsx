@@ -44,7 +44,8 @@ function withAssigned(teachers, people) {
   return [...teachers, ...people.filter((person) => person && !known.has(person._id))];
 }
 
-function ExaminerForm({ row, teachers, onClose, onSave }) {
+// Edits one of the two. The other is sent back unchanged.
+function ExaminerForm({ row, which, teachers, onClose, onSave }) {
   const first = row.firstExaminers.map((teacher) => teacher._id);
   const [second, setSecond] = useState(row.secondExaminer?._id || "");
   const [third, setThird] = useState(row.thirdExaminer?.teacher._id || "");
@@ -73,17 +74,26 @@ function ExaminerForm({ row, teachers, onClose, onSave }) {
   }
 
   return (
-    <Modal title="Assign examiners" subtitle={`${row.course.course_code} · ${row.course.course_name}`} onClose={onClose}>
+    <Modal title={`Assign ${which} examiner`} subtitle={`${row.course.course_code} · ${row.course.course_name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <DetailRow label="First Examiner" value={names(row.firstExaminers)} />
         <p className="mb-4 mt-1 text-xs text-[#8f8f9a]">
           The First Examiner teaches the course. The admin records this under Course teachers.
         </p>
-        <TeacherSelect id="second" label="Second Examiner" value={second} onChange={setSecond} teachers={options} exclude={chosen} optional />
-        {(canAddThird || third) && (
-          <TeacherSelect id="third" label="Third Examiner (only if needed)" value={third} onChange={setThird} teachers={options} exclude={chosen} optional />
+        {which === "third" ? (
+          <DetailRow label="Second Examiner" value={row.secondExaminer?.name || "Not assigned"} />
+        ) : (
+          <TeacherSelect id="second" label="Second Examiner" value={second} onChange={setSecond} teachers={options} exclude={chosen} optional />
         )}
-        {third && (
+        {which === "third" && !canAddThird && !third && (
+          <p className="my-4 text-sm text-[#ffd9dc]">Assign the first and second examiners before a third.</p>
+        )}
+        {which === "third" && (canAddThird || third) && (
+          <div className="mt-4">
+            <TeacherSelect id="third" label="Third Examiner (only if needed)" value={third} onChange={setThird} teachers={options} exclude={chosen} optional />
+          </div>
+        )}
+        {which === "third" && third && (
           <div className="mb-4">
             <label className={labelClass} htmlFor="count">
               Scripts for the Third Examiner (optional)
@@ -93,7 +103,7 @@ function ExaminerForm({ row, teachers, onClose, onSave }) {
         )}
         <ErrorBanner>{error}</ErrorBanner>
         <button type="submit" disabled={busy} className={primaryButtonClass}>
-          {busy ? "Saving…" : "Save examiners"}
+          {busy ? "Saving…" : "Save examiner"}
         </button>
       </form>
     </Modal>
@@ -130,7 +140,7 @@ function TabulatorForm({ committee, tabulators, teachers, onClose, onSave }) {
   );
 }
 
-export default function ExaminersPanel({ committee, onChanged }) {
+export default function ExaminersPanel({ committee, view, onChanged }) {
   const canEdit = committee.permissions.canManageExam;
   const [data, setData] = useState(null);
   const [teachers, setTeachers] = useState([]);
@@ -170,9 +180,15 @@ export default function ExaminersPanel({ committee, onChanged }) {
     }
   }
 
+  // "Saved." belongs to the view it happened in.
+  useEffect(() => {
+    setNotice("");
+  }, [view]);
+
   if (error) return <ErrorBanner>{error}</ErrorBanner>;
   if (!data) return <EmptyNote>Loading assignments…</EmptyNote>;
   const { assignments, tabulators, progress } = data;
+  const third = view === "third-examiner";
 
   return (
     <div>
@@ -181,77 +197,85 @@ export default function ExaminersPanel({ committee, onChanged }) {
           {notice}
         </p>
       )}
-      <Section title={`Examiners · ${progress.complete} of ${progress.total} courses complete`}>
-        {assignments.length === 0 ? (
-          <EmptyNote>No courses are listed for these semesters yet. The admin adds them.</EmptyNote>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-            <table className="w-full text-left text-[15px]">
-              <thead>
-                <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                  {["Course", "First Examiner", "Second Examiner", "Third Examiner", "Status", ""].map((title) => (
-                    <th key={title} className="px-4 py-3 font-semibold">
-                      {title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {assignments.map((row) => (
-                  <tr key={`${row.semester}-${row.course._id}`} className="border-b border-[#45454e] align-top last:border-0">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold">{row.course.course_code}</p>
-                      <p className="text-sm text-[#b9b9c2]">{row.course.course_name}</p>
-                      <p className="text-xs text-[#8f8f9a]">
-                        Semester {row.semester} · {row.course.course_type}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">{names(row.firstExaminers)}</td>
-                    <td className="px-4 py-3">{row.secondExaminer?.name || "Not assigned"}</td>
-                    <td className="px-4 py-3">
-                      {row.thirdExaminer
-                        ? `${row.thirdExaminer.teacher.name}${row.thirdExaminer.studentCount ? ` (${row.thirdExaminer.studentCount} scripts)` : ""}`
-                        : "Not needed"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={row.complete ? "success" : "default"}>{row.complete ? "Complete" : "Pending"}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      {canEdit && (
-                        <button type="button" onClick={() => setEditing(row)} className={ghostButtonClass}>
-                          Assign
-                        </button>
-                      )}
-                    </td>
+      {view !== "tabulators" && (
+        <Section title={`Examiners · ${progress.complete} of ${progress.total} courses complete`}>
+          {assignments.length === 0 ? (
+            <EmptyNote>No courses are listed for these semesters yet. The admin adds them.</EmptyNote>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
+              <table className="w-full text-left text-[15px]">
+                <thead>
+                  <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
+                    {["Course", "First Examiner", "Second Examiner", ...(third ? ["Third Examiner"] : ["Status"]), ""].map((title) => (
+                      <th key={title} className="px-4 py-3 font-semibold">
+                        {title}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-
-      <Card className="max-w-xl">
-        <Section
-          title="Tabulators"
-          action={
-            canEdit && (
-              <button type="button" onClick={() => setEditing("tabulators")} className={ghostButtonClass}>
-                {tabulators.length ? "Change tabulators" : "Assign tabulators"}
-              </button>
-            )
-          }
-        >
-          <DetailRow label="Tabulator 1" value={tabulators[0]?.name || "Not assigned"} />
-          <DetailRow label="Tabulator 2" value={tabulators[1]?.name || "Not assigned"} />
+                </thead>
+                <tbody>
+                  {assignments.map((row) => (
+                    <tr key={`${row.semester}-${row.course._id}`} className="border-b border-[#45454e] align-top last:border-0">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold">{row.course.course_code}</p>
+                        <p className="text-sm text-[#b9b9c2]">{row.course.course_name}</p>
+                        <p className="text-xs text-[#8f8f9a]">
+                          Semester {row.semester} · {row.course.course_type}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">{names(row.firstExaminers)}</td>
+                      <td className="px-4 py-3">{row.secondExaminer?.name || "Not assigned"}</td>
+                      {third && (
+                        <td className="px-4 py-3">
+                          {row.thirdExaminer
+                            ? `${row.thirdExaminer.teacher.name}${row.thirdExaminer.studentCount ? ` (${row.thirdExaminer.studentCount} scripts)` : ""}`
+                            : "Not needed"}
+                        </td>
+                      )}
+                      {!third && (
+                        <td className="px-4 py-3">
+                          <Badge tone={row.complete ? "success" : "default"}>{row.complete ? "Complete" : "Pending"}</Badge>
+                        </td>
+                      )}
+                      <td className="px-4 py-3">
+                        {canEdit && (
+                          <button type="button" onClick={() => setEditing(row)} className={ghostButtonClass}>
+                            {(third ? row.thirdExaminer : row.secondExaminer) ? "Change" : "Assign"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Section>
-      </Card>
+      )}
+
+      {view === "tabulators" && (
+        <Card className="max-w-xl">
+          <Section
+            title="Tabulators"
+            action={
+              canEdit && (
+                <button type="button" onClick={() => setEditing("tabulators")} className={ghostButtonClass}>
+                  {tabulators.length ? "Change tabulators" : "Assign tabulators"}
+                </button>
+              )
+            }
+          >
+            <DetailRow label="Tabulator 1" value={tabulators[0]?.name || "Not assigned"} />
+            <DetailRow label="Tabulator 2" value={tabulators[1]?.name || "Not assigned"} />
+          </Section>
+        </Card>
+      )}
 
       {editing === "tabulators" && (
         <TabulatorForm committee={committee} tabulators={tabulators} teachers={teachers} onClose={() => setEditing(null)} onSave={save} />
       )}
       {editing && editing !== "tabulators" && (
-        <ExaminerForm row={editing} teachers={teachers} onClose={() => setEditing(null)} onSave={save} />
+        <ExaminerForm row={editing} which={third ? "third" : "second"} teachers={teachers} onClose={() => setEditing(null)} onSave={save} />
       )}
     </div>
   );

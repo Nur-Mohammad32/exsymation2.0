@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthContext.jsx";
 // roles: require ANY of the listed roles (backend requireAnyRole semantics).
 // Must-change-password users are forced to /change-password first.
 export default function ProtectedRoute({ children, roles }) {
-  const { isAuthenticated, restoring, roles: userRoles, mustChangePassword } = useAuth();
+  const { isAuthenticated, restoring, signedOut, roles: userRoles, mustChangePassword } = useAuth();
   const location = useLocation();
 
   if (restoring) {
@@ -18,7 +18,7 @@ export default function ProtectedRoute({ children, roles }) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={signedOut ? null : { from: location.pathname + location.search }} />;
   }
 
   if (mustChangePassword && location.pathname !== "/change-password") {

@@ -7,6 +7,8 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [restoring, setRestoring] = useState(true);
+  // After a deliberate sign-out, the next login starts fresh and not on the last page.
+  const [signedOut, setSignedOut] = useState(false);
 
   const loadMe = useCallback(async () => {
     const { data } = await api.get("/api/me");
@@ -34,6 +36,7 @@ export function AuthProvider({ children }) {
       const { data } = await api.post("/api/auth/login", { email, password });
       setAccessToken(data.accessToken);
       const me = await loadMe();
+      setSignedOut(false);
       return { ...data, user: me };
     },
     [loadMe]
@@ -46,6 +49,7 @@ export function AuthProvider({ children }) {
       // Always clear local state even if the network fails.
     }
     clearAccessToken();
+    setSignedOut(true);
     setUser(null);
   }, []);
 
@@ -56,6 +60,7 @@ export function AuthProvider({ children }) {
       // Same as logout — clear locally regardless.
     }
     clearAccessToken();
+    setSignedOut(true);
     setUser(null);
   }, []);
 
@@ -72,6 +77,7 @@ export function AuthProvider({ children }) {
       roles: user?.roles || [],
       mustChangePassword: Boolean(user?.mustChangePassword),
       restoring,
+      signedOut,
       isAuthenticated: Boolean(user),
       login,
       logout,
@@ -79,7 +85,7 @@ export function AuthProvider({ children }) {
       changePassword,
       refreshUser: loadMe,
     }),
-    [user, restoring, login, logout, logoutAll, changePassword, loadMe]
+    [user, restoring, signedOut, login, logout, logoutAll, changePassword, loadMe]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

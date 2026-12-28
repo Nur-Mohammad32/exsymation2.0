@@ -312,6 +312,7 @@ async function getCurrentDuties(req, res, next) {
       semester: routine.semester,
       date: routine.date,
       time: routine.time || null,
+      kind: routine.kind || null,
     }));
 
     const otherResponsibilities = [];

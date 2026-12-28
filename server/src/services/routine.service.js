@@ -1,9 +1,12 @@
 import { invigilatorLimits } from "../config/exam.js";
+import ExamCommittee from "../models/examCommittee.model.js";
+import Proceedings from "../models/proceedings.model.js";
 import Routine, { PUBLISHED } from "../models/routine.model.js";
+import Session from "../models/session.model.js";
 import Teacher from "../models/teacher.model.js";
 import { wallClock, zonedDateTime } from "../utils/timezone.js";
-import { assertActiveTeachers } from "./committee.service.js";
-import { httpError, objectId } from "./committeeEligibility.js";
+import { assertActiveTeachers, membershipFilter } from "./committee.service.js";
+import { httpError, objectId, termStart } from "./committeeEligibility.js";
 import { committeeCourses, findCommitteeCourse, semestersOf } from "./examAssignment.service.js";
 
 const COURSE_TYPE = { theory: "Theory", lab: "Lab" };
@@ -146,7 +149,7 @@ async function saveRoutine(committee, input, routineId = null) {
     else await Routine.deleteOne({ _id: doc._id });
     throw err;
   }
-  return doc;
+  return { doc, previous };
 }
 
 async function deleteRoutine(committee, routineId) {
@@ -209,4 +212,32 @@ async function listInvigilators(input) {
   return teachers.map((teacher) => ({ ...teacher, busy: busy.get(String(teacher._id)) || null }));
 }
 
-export { PUBLISHED, scope, shape, listRoutines, saveRoutine, deleteRoutine, publishRoutines, listInvigilators };
+// Everything printed on a copy of one semester's published routine. It is read from the stored exams each time,
+// so a copy is never out of date. Open to its invigilators and to that term's exam committee.
+async function getRoutineCopy({ session, semester, kind }, teacherId) {
+  const filter = { ...PUBLISHED, session: objectId(session, "Invalid batch id"), semester, kind };
+  const [batch, exams, onCommittee] = await Promise.all([
+    Session.findById(filter.session).select("session batch").lean(),
+    Routine.find(filter).sort({ startsAt: 1 }).populate(DETAILS).lean(),
+    ExamCommittee.exists({ session: filter.session, semester: termStart(semester), ...membershipFilter(teacherId) }),
+  ]);
+  const invigilates = exams.some((exam) => exam.invigilators.some(({ _id }) => String(_id) === String(teacherId)));
+  if (!batch || exams.length === 0 || !(onCommittee || invigilates)) throw httpError("Routine not found", 404);
+
+  // The names the chairmen typed on their latest কার্যবিবরণী, if there is one.
+  const heading = await Proceedings.findOne({ university: { $ne: "" }, department: { $ne: "" } })
+    .sort({ updatedAt: -1 })
+    .select("university department")
+    .lean();
+  return {
+    kind,
+    semester,
+    batch: batch.batch,
+    session: batch.session,
+    heading,
+    exams: exams.map(shape),
+    updatedAt: new Date(Math.max(...exams.map((exam) => exam.updatedAt || exam.date))),
+  };
+}
+
+export { PUBLISHED, scope, shape, listRoutines, saveRoutine, deleteRoutine, publishRoutines, listInvigilators, getRoutineCopy };

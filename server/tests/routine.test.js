@@ -6,6 +6,9 @@ import { as, clearDb, committeeBody, makeBatch, makeDepartmentChairman, makeTeac
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
 const { default: Routine } = await import("../src/models/routine.model.js");
+const { default: PDFDocument } = await import("pdfkit");
+const { getRoutineCopy } = await import("../src/services/routine.service.js");
+const { renderRoutine } = await import("../src/services/routinePdf.js");
 
 let head, chairA, chairB, pool, baseA, baseB, c1, c2, lab, b32;
 const s = (doc) => String(doc._id);
@@ -166,5 +169,77 @@ describe("input and permissions", () => {
     // A chairman cannot reach another committee's exam through their own.
     assert.equal((await as(chairB).put(`${baseB}/routines/${row._id}`, exam())).status, 404);
     assert.equal((await as(chairB).del(`${baseB}/routines/${row._id}`)).status, 404);
+  });
+});
+
+describe("PDF copies", () => {
+  const copyUrl = (copy, kind = "theory", semester = 1) => `/api/routines/${s(b32)}/${semester}/${kind}/${copy}`;
+  const inbox = async (user) => (await as(user).get("/api/notifications")).body.data;
+
+  it("exist only for published exams, for the invigilators and the committee", async () => {
+    await as(chairA).post(theory(baseA), exam());
+    assert.equal((await as(chairA).get(copyUrl("student"))).status, 404);
+    await as(chairA).post(`${theory(baseA)}/publish`);
+    for (const user of [chairA, pool[12], pool[0]]) {
+      for (const copy of ["invigilator", "student"]) {
+        const res = await as(user).get(copyUrl(copy));
+        assert.equal(res.status, 200);
+        assert.equal(res.headers["content-type"], "application/pdf");
+        assert.equal(res.body.subarray(0, 5).toString(), "%PDF-");
+      }
+    }
+    for (const user of [chairB, pool[7]]) assert.equal((await as(user).get(copyUrl("invigilator"))).status, 404);
+    assert.equal((await as(chairA).get(copyUrl("invigilator", "lab"))).status, 404);
+    assert.equal((await as(chairA).get(copyUrl("invigilator", "theory", 2))).status, 404);
+    assert.equal((await as(chairA).get(copyUrl("other"))).status, 400);
+    assert.equal((await as({ _id: "000000000000000000000000" }).get(copyUrl("student"))).status, 401);
+  });
+
+  it("name the invigilators only on their own copy, and leave drafts out", async () => {
+    await as(chairA).post(theory(baseA), exam());
+    await as(chairA).post(`${theory(baseA)}/publish`);
+    await as(chairA).post(theory(baseA), exam({ course: s(c2), day: "2027-01-12" }));
+    const { exams } = await getRoutineCopy({ session: s(b32), semester: 1, kind: "theory" }, s(pool[0]));
+    assert.deepEqual(exams.map((row) => row.course.course_code), ["CSE101"]);
+
+    // Watches every text the renderer writes.
+    const written = async (copy) => {
+      const { text } = PDFDocument.prototype;
+      const seen = [];
+      PDFDocument.prototype.text = function spy(value, ...rest) {
+        seen.push(value);
+        return text.call(this, value, ...rest);
+      };
+      try {
+        await renderRoutine({ copy, kind: "theory", semester: 1, batch: "32", session: "S-32", exams, updatedAt: new Date() });
+      } finally {
+        PDFDocument.prototype.text = text;
+      }
+      return seen.join("|");
+    };
+    assert.match(await written("invigilator"), /CSE101[\s\S]*T0, T1, T2, T3, T4/);
+    const student = await written("student");
+    assert.match(student, /CSE101/);
+    assert.doesNotMatch(student, /T0|পরিদর্শক/);
+  });
+
+  it("reach new invigilators when a published exam changes", async () => {
+    const [row] = (await as(chairA).post(theory(baseA), exam())).body.data.routines;
+    const url = `${baseA}/routines/${row._id}`;
+    await as(chairA).put(url, exam({ startTime: "11:00" }));
+    assert.equal((await inbox(pool[0])).length, 0); // Still a draft.
+    await as(chairA).post(`${theory(baseA)}/publish`);
+    assert.match((await inbox(pool[0]))[0].body, /Invigilator Copy/);
+
+    await as(chairA).put(url, exam({ startTime: "11:00" }));
+    assert.equal((await inbox(pool[0])).length, 1); // Nothing changed.
+    await as(chairA).put(url, exam({ startTime: "11:00", invigilators: ids(1, 6) }));
+    assert.match((await inbox(pool[5]))[0].title, /Changed/);
+    assert.match((await inbox(pool[0]))[0].title, /Removed/);
+    assert.equal((await as(pool[0]).get(copyUrl("invigilator"))).status, 404);
+    assert.equal((await as(pool[5]).get(copyUrl("invigilator"))).status, 200);
+
+    await as(chairA).del(url);
+    assert.match((await inbox(pool[5]))[0].title, /Removed/);
   });
 });

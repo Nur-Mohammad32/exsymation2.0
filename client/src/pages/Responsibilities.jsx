@@ -2,6 +2,7 @@ import { useOutletContext } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext.jsx";
 import { RecentNotifications } from "../components/Notifications.jsx";
+import RoutineCopies from "../components/RoutineCopies.jsx";
 import useMine from "../components/useMine.js";
 import { EmptyNote, ErrorBanner, Loading, Section, formatDate } from "../components/ui/index.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
@@ -35,6 +36,16 @@ export default function Responsibilities() {
   const today = new Date().setHours(0, 0, 0, 0);
   const upcoming = (data?.invigilation || []).filter((row) => new Date(row.date) >= today);
 
+  // One routine per semester and kind the teacher still has duties in.
+  const routines = new Map(
+    upcoming
+      .filter((row) => row.kind)
+      .map(({ session, semester, kind }) => [
+        `${session.id}-${semester}-${kind}`,
+        { session: session.id, batch: session.batch, semester, kind },
+      ]),
+  );
+
   return (
     <div>
       <p className="mb-6 text-[15px] text-muted">
@@ -64,6 +75,14 @@ export default function Responsibilities() {
               detail: `${[formatDate(row.date), row.time].filter(Boolean).join(", ")} · Batch ${row.session.batch}, Semester ${row.semester}`,
             }))}
           />
+          {routines.size > 0 && (
+            <Section title="My exam routine" count={routines.size}>
+              <p className="mb-3 text-sm text-muted">
+                The full routine of each exam you invigilate. It always shows the latest changes.
+              </p>
+              <RoutineCopies rows={[...routines.values()]} copies={["invigilator"]} />
+            </Section>
+          )}
           <Duties
             title="Examiner"
             empty="You are not an examiner of any course right now."

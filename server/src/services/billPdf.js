@@ -61,7 +61,7 @@ function renderBill(bill) {
   for (const [label, value] of [
     ["পরীক্ষকের নাম  (বাংলায়)", header.nameBangla],
     ["     (ইংরেজিতে বড় অক্ষরে)", header.name.toUpperCase()],
-    ["পদবী ও পূর্ণ ঠিকানা", header.designation],
+    ["পদবী ও পূর্ণ ঠিকানা", [header.designation, header.address].filter(Boolean).join(", ")],
   ]) {
     write(label, MARGIN, y, 9.5);
     write(`: ${value || dots(100)}`, valueX, y, 9.5, { width: right - valueX });

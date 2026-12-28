@@ -48,6 +48,9 @@ async function createTeacher(req, res, next) {
       }
       docsToInsert.push({
         name: item.name,
+        nameBangla: item.nameBangla,
+        designation: item.designation,
+        address: item.address,
         email: item.email,
         phone: item.phone,
         nid: encryptedNid,
@@ -96,6 +99,33 @@ async function createTeacher(req, res, next) {
       err.status = 409;
       err.message = "Duplicate email";
     }
+    return next(err);
+  }
+}
+
+// PATCH /api/admin/teachers/:id — Bangla name, designation and address, as printed on the bill form.
+async function updateTeacher(req, res, next) {
+  try {
+    const teacher = mongoose.isValidObjectId(req.params.id) ? await Teacher.findById(req.params.id) : null;
+    if (!teacher) {
+      const err = new Error("Teacher not found");
+      err.status = 404;
+      return next(err);
+    }
+    const changes = cleanObject(req.body);
+    teacher.set(changes);
+    await teacher.save();
+    await writeAudit({
+      actor: new mongoose.Types.ObjectId(req.user.sub),
+      actorType: "admin",
+      action: "teacher.update",
+      entity: "Teacher",
+      entityId: teacher._id,
+      meta: { updated: Object.keys(changes) },
+    });
+    const { nameBangla = "", designation = "", address = "" } = teacher;
+    return res.json({ data: { id: String(teacher._id), name: teacher.name, nameBangla, designation, address } });
+  } catch (err) {
     return next(err);
   }
 }
@@ -186,12 +216,15 @@ async function listTeachers(req, res, next) {
     if (req.query.status === "active" || req.query.status === "inactive") {
       filter.status = req.query.status;
     }
-    const docs = await Teacher.find(filter).sort({ name: 1 }).select("name email phone status mustChangePassword").lean();
+    const docs = await Teacher.find(filter).sort({ name: 1 }).select("name nameBangla designation address email phone status mustChangePassword").lean();
     return res.json({
       count: docs.length,
       teachers: docs.map((t) => ({
         id: String(t._id),
         name: t.name,
+        nameBangla: t.nameBangla || "",
+        designation: t.designation || "",
+        address: t.address || "",
         email: t.email,
         phone: t.phone,
         status: t.status,
@@ -203,4 +236,4 @@ async function listTeachers(req, res, next) {
   }
 }
 
-export { createTeacher, deactivateTeacher, reactivateTeacher, listTeachers };
+export { createTeacher, deactivateTeacher, reactivateTeacher, listTeachers, updateTeacher };

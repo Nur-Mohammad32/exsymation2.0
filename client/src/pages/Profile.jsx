@@ -82,28 +82,6 @@ export default function Profile() {
                 className={inputClass}
               />
             </Field>
-            <Field id="profile-name-bn" label="Name in Bangla" hint="Printed on your bill.">
-              <input
-                id="profile-name-bn"
-                maxLength={120}
-                value={form.nameBangla}
-                onChange={(event) => setForm({ ...form, nameBangla: event.target.value })}
-                className={inputClass}
-              />
-            </Field>
-            <Field
-              id="profile-designation"
-              label="Designation and full address (পদবী ও পূর্ণ ঠিকানা)"
-              hint="Printed on your bill."
-            >
-              <input
-                id="profile-designation"
-                maxLength={300}
-                value={form.designation}
-                onChange={(event) => setForm({ ...form, designation: event.target.value })}
-                className={inputClass}
-              />
-            </Field>
             <Field id="profile-phone" label="Phone">
               <input
                 id="profile-phone"
@@ -127,7 +105,8 @@ export default function Profile() {
           <>
             <DetailRow label="Name" value={profile.name} />
             <DetailRow label="Name in Bangla" value={profile.nameBangla || "Not set"} />
-            <DetailRow label="Designation and address" value={profile.designation || "Not set"} />
+            <DetailRow label="Designation" value={profile.designation || "Not set"} />
+            <DetailRow label="Address" value={profile.address || "Not set"} />
             <DetailRow label="Email" value={profile.email} />
             <DetailRow label="Phone" value={profile.phone || "Not set"} />
             <DetailRow label="NID" value={profile.nidMasked || "Not set"} />
@@ -147,8 +126,6 @@ export default function Profile() {
                 setNotice("");
                 setForm({
                   name: profile.name,
-                  nameBangla: profile.nameBangla || "",
-                  designation: profile.designation || "",
                   phone: profile.phone || "",
                 });
               }}
@@ -156,6 +133,9 @@ export default function Profile() {
             >
               Update profile
             </button>
+            <p className="mb-3 text-sm text-muted">
+              The admin sets your Bangla name, designation and address. They are printed on your bill.
+            </p>
           </>
         )}
       </Card>

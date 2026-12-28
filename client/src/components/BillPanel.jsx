@@ -1,17 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import PdfViewer from "./committee/PdfViewer.jsx";
-import {
-  EmptyNote,
-  ErrorBanner,
-  Warning,
-  ghostButtonClass,
-  linkClass,
-  primaryButtonClass,
-  serverError,
-} from "./ui/index.jsx";
+import { EmptyNote, ErrorBanner, Warning, ghostButtonClass, primaryButtonClass, serverError } from "./ui/index.jsx";
 
 const money = (value) =>
   value === null ? "Not set" : value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -50,13 +41,10 @@ export default function BillPanel({ doc, onChanged }) {
               Some rates or quantities are not set yet, so those amounts and the total are left blank on the form.
             </Warning>
           )}
-          {!(bill.header.nameBangla && bill.header.designation) && (
+          {!(bill.header.nameBangla && bill.header.designation && bill.header.address) && (
             <p className="mb-3 text-sm text-muted">
-              Your Bangla name or designation is missing on the form. Add it in your{" "}
-              <Link to="/profile" className={linkClass}>
-                Personal profile
-              </Link>
-              , then generate the bill again.
+              Your Bangla name, designation or address is missing on the form. Ask the admin to add it, then generate
+              the bill again.
             </p>
           )}
           <div className="mb-3 overflow-x-auto rounded-lg border border-line">

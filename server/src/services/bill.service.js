@@ -31,7 +31,7 @@ async function generateBill(proceedingsId, teacherId) {
   const chairmanRow = doc.snapshot.members[0];
   const [rates, teacher, chairman, assignments] = await Promise.all([
     getRates(),
-    Teacher.findById(teacherId).select("name nameBangla designation").lean(),
+    Teacher.findById(teacherId).select("name nameBangla designation address").lean(),
     Teacher.findById(chairmanRow?.teacher).select("name nameBangla").lean(),
     CourseAssignment.find({ session: batchId, semester: doc.semester })
       .populate("course", "course_code course_type")
@@ -53,6 +53,7 @@ async function generateBill(proceedingsId, teacherId) {
           name: teacher.name,
           nameBangla: teacher.nameBangla || "",
           designation: teacher.designation || "",
+          address: teacher.address || "",
           chairman: chairman?.nameBangla || chairmanRow?.name || "",
           ...{ batch, session, semester, version, university, department },
         },

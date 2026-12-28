@@ -82,6 +82,7 @@ async function shapeProfile(teacher) {
     email: teacher.email,
     nameBangla: teacher.nameBangla || null,
     designation: teacher.designation || null,
+    address: teacher.address || null,
     phone: teacher.phone || null,
     photo: teacher.photo || null,
     status: teacher.status,
@@ -96,7 +97,7 @@ async function shapeProfile(teacher) {
 async function getProfile(req, res, next) {
   try {
     const teacher = await Teacher.findById(req.user.sub).select(
-      "+nid name nameBangla designation email phone photo status mustChangePassword createdAt",
+      "+nid name nameBangla designation address email phone photo status mustChangePassword createdAt",
     );
     if (!teacher || teacher.status !== "active") {
       const err = new Error("Unauthorized");
@@ -127,11 +128,6 @@ async function updateProfile(req, res, next) {
     if (has("name")) {
       teacher.name = body.name;
       updated.push("name");
-    }
-    for (const key of ["nameBangla", "designation"]) {
-      if (!has(key)) continue;
-      teacher[key] = body[key] || null;
-      updated.push(key);
     }
     if (has("phone")) {
       teacher.phone = body.phone || null;

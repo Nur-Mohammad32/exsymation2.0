@@ -6,6 +6,7 @@ import {
   deactivateTeacher,
   reactivateTeacher,
   listTeachers,
+  updateTeacher,
 } from "../controllers/teacher.controller.js";
 import { createCourses, listCourses, updateCourse, deleteCourse } from "../controllers/course.controller.js";
 import {
@@ -24,7 +25,7 @@ import { csrfCheck } from "../middlewares/csrf.middleware.js";
 import { loginLimiter, refreshLimiter } from "../middlewares/rateLimiter.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
 import { adminLoginSchema, changePasswordSchema } from "../validators/auth.validator.js";
-import { teachersCreateUnion, chairmanChangeSchema } from "../validators/committee.validator.js";
+import { teachersCreateUnion, teacherUpdateSchema, chairmanChangeSchema } from "../validators/committee.validator.js";
 import { coursesCreateUnion, courseUpdateSchema, semesterAddCourseSchema } from "../validators/course.validator.js";
 import { sessionCreateSchema, sessionUpdateSchema } from "../validators/session.validator.js";
 
@@ -41,6 +42,7 @@ router.post("/change-password", protectAdmin, validate(changePasswordSchema), ch
 // Admin-only teacher profile management. Single OR bulk in one route.
 router.post("/teachers", protectAdmin, validate(teachersCreateUnion), createTeacher);
 router.get("/teachers", protectAdmin, listTeachers);
+router.patch("/teachers/:id", protectAdmin, validate(teacherUpdateSchema), updateTeacher);
 router.patch("/teachers/:id/deactivate", protectAdmin, deactivateTeacher);
 router.patch("/teachers/:id/reactivate", protectAdmin, reactivateTeacher);
 

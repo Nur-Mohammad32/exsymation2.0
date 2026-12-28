@@ -328,16 +328,34 @@ describe("bills", () => {
 
   it("fills in the university's form", async () => {
     const doc = await send();
-    const saved = await as(chair).patch("/api/me/profile", { nameBangla: "সভাপতি", designation: "অধ্যাপক" });
-    assert.deepEqual([saved.body.data.nameBangla, saved.body.data.email], ["সভাপতি", chair.email]);
+    const details = { nameBangla: "সভাপতি", designation: "অধ্যাপক", address: "সাভার, ঢাকা" };
+    const admin = await asAdmin();
+    assert.equal((await admin.patch(`/api/admin/teachers/${s(chair)}`, details)).status, 200);
     const [mine, chaired] = [(await bill(e1, doc)).body.data, (await bill(chair, doc)).body.data];
     assert.deepEqual(mine.items[0].cells, { department: "CSE", course: "CSE101", hours: "3 ঘণ্টা" });
     assert.equal(mine.items[1].cells.copies, "40 টি");
     assert.equal(mine.items[2].cells.members, "দুইদিন 3 × 2 = 6 ঘণ্টা");
     assert.equal(mine.header.chairman, "সভাপতি");
-    assert.equal(chaired.header.designation, "অধ্যাপক");
+    assert.deepEqual([chaired.header.designation, chaired.header.address], ["অধ্যাপক", "সাভার, ঢাকা"]);
     assert.deepEqual(chaired.items.map((row) => row.row), ["moderators", "viva", "chairman"]);
-    assert.equal((await as(e1).get("/api/me/profile")).body.data.nameBangla, null);
+  });
+
+  it("prints details that only the admin can enter or change", async () => {
+    const details = { nameBangla: "নতুন শিক্ষক", designation: "প্রভাষক", address: "সাভার, ঢাকা" };
+    const admin = await asAdmin();
+    const body = { name: "New", email: "new@example.com", tempPassword: "Password123", ...details };
+    const { id } = (await admin.post("/api/admin/teachers", body)).body;
+    const url = `/api/admin/teachers/${id}`;
+    assert.equal((await admin.patch(url, { designation: "সহকারী অধ্যাপক" })).body.data.nameBangla, "নতুন শিক্ষক");
+    const listed = (await admin.get("/api/admin/teachers")).body.teachers.find((row) => row.id === id);
+    assert.deepEqual([listed.designation, listed.address], ["সহকারী অধ্যাপক", "সাভার, ঢাকা"]);
+    assert.equal((await admin.patch(url, {})).status, 400);
+    assert.equal((await admin.patch("/api/admin/teachers/nope", details)).status, 404);
+
+    assert.equal((await as(chair).patch(`/api/admin/teachers/${s(chair)}`, details)).status, 401);
+    assert.equal((await as(chair).patch("/api/me/profile", { designation: "অধ্যাপক" })).status, 400);
+    const own = (await as(chair).patch("/api/me/profile", { phone: "017", designation: "অধ্যাপক" })).body.data;
+    assert.deepEqual([own.phone, own.designation, own.email], ["017", null, chair.email]);
   });
 
   it("hides a bill made with an older form until it is generated again", async () => {

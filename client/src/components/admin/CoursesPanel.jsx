@@ -1,6 +1,22 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
+import {
+  ConfirmDialog,
+  DataTable,
+  DialogActions,
+  ErrorBanner,
+  Field,
+  Icon,
+  Loading,
+  Modal,
+  PageIntro,
+  dangerGhostButtonClass,
+  ghostButtonClass,
+  inputClass,
+  primaryButtonClass,
+  serverError,
+} from "../ui/index.jsx";
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -9,13 +25,6 @@ function ordinal(n) {
   if (n === 2) return "2nd";
   if (n === 3) return "3rd";
   return `${n}th`;
-}
-
-function serverError(err, fallback) {
-  const details = err.response?.data?.details?.fieldErrors;
-  const firstDetail =
-    (details && Object.values(details).flat()[0]) || null;
-  return firstDetail || err.response?.data?.error || fallback;
 }
 
 export default function CoursesPanel() {
@@ -29,7 +38,9 @@ export default function CoursesPanel() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [removingId, setRemovingId] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const [asking, setAsking] = useState(null); // the course to take out of the semester
+  const [removeError, setRemoveError] = useState("");
 
   // One course lives in exactly one semester: load every semester once so the
   // dropdown can hide/disable courses already attached elsewhere (backend 409s as backup).
@@ -61,16 +72,8 @@ export default function CoursesPanel() {
   }, []);
 
   const courses = semesterMap[semester] || [];
-  const sortedCourses = [...courses].sort((a, b) =>
-    String(a.course_code).localeCompare(String(b.course_code), undefined, {
-      numeric: true,
-    })
-  );
 
-  const totalCredits = courses.reduce(
-    (sum, c) => sum + (Number(c.course_credit) || 0),
-    0
-  );
+  const totalCredits = courses.reduce((sum, c) => sum + (Number(c.course_credit) || 0), 0);
   // Course -> semester lookup for the one-course-one-semester rule.
   const assignedTo = {};
   Object.entries(semesterMap).forEach(([sem, list]) => {
@@ -82,16 +85,11 @@ export default function CoursesPanel() {
   // Search covers only courses not yet attached to any semester.
   const addable = allCourses.filter((c) => !(c.id in assignedTo));
   const matches = addable
-    .filter(
-      (c) =>
-        !q ||
-        c.course_code.toLowerCase().includes(q) ||
-        c.course_name.toLowerCase().includes(q)
-    )
+    .filter((c) => !q || c.course_code.toLowerCase().includes(q) || c.course_name.toLowerCase().includes(q))
     .sort((a, b) =>
       String(a.course_code).localeCompare(String(b.course_code), undefined, {
         numeric: true,
-      })
+      }),
     );
 
   function pickCourse(c) {
@@ -120,152 +118,175 @@ export default function CoursesPanel() {
     }
   }
 
-  async function handleRemove(courseId) {
-    setRemovingId(courseId);
-    setError("");
+  async function handleRemove() {
+    setRemoving(true);
+    setRemoveError("");
     try {
-      const { data } = await api.delete(
-        `/api/admin/semester-courses/${semester}/courses/${courseId}`
-      );
+      const { data } = await api.delete(`/api/admin/semester-courses/${semester}/courses/${asking.id}`);
       setSemesterMap((prev) => ({ ...prev, [semester]: data.courses || [] }));
+      setAsking(null);
     } catch (err) {
-      setError(serverError(err, "Failed to remove course"));
+      setRemoveError(serverError(err, "Failed to remove course"));
     } finally {
-      setRemovingId(null);
+      setRemoving(false);
     }
   }
 
+  const columns = [
+    {
+      key: "code",
+      title: "Code",
+      sort: (row) => row.course_code,
+      render: (row) => <strong>{row.course_code}</strong>,
+    },
+    { key: "name", title: "Name", sort: (row) => row.course_name, render: (row) => row.course_name },
+    { key: "type", title: "Type", sort: (row) => row.course_type, render: (row) => row.course_type },
+    { key: "credit", title: "Credit", sort: (row) => Number(row.course_credit), render: (row) => row.course_credit },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => {
+            setRemoveError("");
+            setAsking(row);
+          }}
+          className={dangerGhostButtonClass}
+        >
+          Remove
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Courses</h1>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        {SEMESTERS.map((s) => (
-          <button
-            key={s}
-            onClick={() => {
-              setSemester(s);
-              setAddId("");
-              setQuery("");
-              setPickerOpen(false);
-            }}
-            className={`rounded-xl border px-4 py-2 text-sm font-semibold ${
-              semester === s
-                ? "border-[#7c3aed] bg-[#7c3aed] text-white"
-                : "border-[#55555f] bg-transparent text-[#b9b9c2]"
-            }`}
-          >
-            {ordinal(s)} Semester
+      <PageIntro
+        action={
+          <button type="button" onClick={() => setShowCreate(true)} disabled={loading} className={ghostButtonClass}>
+            <Icon name="plus" />
+            New course
           </button>
-        ))}
-      </div>
+        }
+      >
+        The courses of each semester. A course belongs to one semester only.
+      </PageIntro>
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-          {error}
-        </p>
-      )}
+      <Field id="semester" label="Semester" required className="mb-6 max-w-xs">
+        <select
+          id="semester"
+          value={semester}
+          onChange={(e) => {
+            setSemester(Number(e.target.value));
+            setAddId("");
+            setQuery("");
+            setPickerOpen(false);
+          }}
+          className={inputClass}
+        >
+          {SEMESTERS.map((s) => (
+            <option key={s} value={s}>
+              {ordinal(s)} Semester
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <p className="text-[15px] text-[#b9b9c2]">Loading courses…</p>
+        <Loading>Loading courses…</Loading>
       ) : (
         <>
-          <p className="mb-3 text-[15px] text-[#b9b9c2]">
-            {courses.length} {courses.length === 1 ? "course" : "courses"} · {totalCredits} credits in {ordinal(semester)} Semester
-          </p>
-
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row">
-            <div className="relative w-full">
-              <input
-                type="text"
-                value={query}
-                placeholder="Search by course code or title…"
-                autoComplete="off"
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setAddId("");
-                  setPickerOpen(true);
-                }}
-                onFocus={() => setPickerOpen(true)}
-                onBlur={() => setPickerOpen(false)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setPickerOpen(false);
-                }}
-                className="w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[12px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-              />
-              {pickerOpen && (
-                <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-[#55555f] bg-[#34333c] py-1 shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
-                  {matches.length === 0 ? (
-                    <li className="px-4 py-2.5 text-sm text-[#b9b9c2]">No matching courses.</li>
-                  ) : (
-                    matches.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => pickCourse(c)}
-                          className="block w-full px-4 py-2.5 text-left text-sm text-[#f2f2f4] hover:bg-[#45454e]"
-                        >
-                          <span className="font-semibold">{c.course_code}</span>
-                          <span className="text-[#b9b9c2]"> — {c.course_name}</span>
-                        </button>
+          <div className="mb-6 rounded-lg border border-line bg-surface p-4">
+            <label htmlFor="add-course" className="mb-1.5 block text-sm font-semibold">
+              Add an existing course to {ordinal(semester)} Semester
+            </label>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative w-full">
+                <input
+                  id="add-course"
+                  type="text"
+                  role="combobox"
+                  aria-expanded={pickerOpen}
+                  aria-controls="course-options"
+                  aria-autocomplete="list"
+                  value={query}
+                  placeholder="Search by course code or title…"
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setAddId("");
+                    setPickerOpen(true);
+                  }}
+                  onFocus={() => setPickerOpen(true)}
+                  // Stays open while moving into the list with the keyboard.
+                  onBlur={(e) => {
+                    if (!e.relatedTarget?.closest("#course-options")) setPickerOpen(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setPickerOpen(false);
+                  }}
+                  className={inputClass}
+                />
+                {pickerOpen && (
+                  <ul
+                    id="course-options"
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) setPickerOpen(false);
+                    }}
+                    className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-lg"
+                  >
+                    {matches.length === 0 ? (
+                      <li className="px-4 py-2.5 text-sm text-muted">
+                        No matching course. Courses already in a semester are not listed.
                       </li>
-                    ))
-                  )}
-                </ul>
-              )}
+                    ) : (
+                      matches.map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => pickCourse(c)}
+                            className="block w-full px-4 py-2.5 text-left text-sm hover:bg-sunken focus-visible:-outline-offset-2"
+                          >
+                            <span className="font-semibold">{c.course_code}</span>
+                            <span className="text-muted"> — {c.course_name}</span>
+                          </button>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!addId || adding}
+                className={`${primaryButtonClass} shrink-0`}
+              >
+                {adding ? "Adding…" : "Add course"}
+              </button>
             </div>
-            <button
-              onClick={handleAdd}
-              disabled={!addId || adding}
-              className="shrink-0 rounded-xl bg-[#f2f2f4] px-6 py-[12px] text-[15px] font-semibold text-[#232329] disabled:opacity-60"
-            >
-              {adding ? "Adding…" : "Add"}
-            </button>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="shrink-0 rounded-xl border border-[#55555f] bg-transparent px-6 py-[12px] text-[15px] font-semibold text-[#f2f2f4]"
-            >
-              New course
-            </button>
           </div>
 
-          {courses.length === 0 ? (
-            <p className="text-[15px] text-[#b9b9c2]">No courses in this semester yet.</p>
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-              <table className="w-full text-left text-[15px]">
-                <thead>
-                  <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                    <th className="px-5 py-3 font-semibold">CODE</th>
-                    <th className="px-5 py-3 font-semibold">NAME</th>
-                    <th className="px-5 py-3 font-semibold">TYPE</th>
-                    <th className="px-5 py-3 font-semibold">CREDIT</th>
-                    <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedCourses.map((c) => (
-                    <tr key={c.id} className="border-b border-[#45454e] last:border-0">
-                      <td className="px-5 py-3 font-semibold text-[#a78bfa]">{c.course_code}</td>
-                      <td className="px-5 py-3">{c.course_name}</td>
-                      <td className="px-5 py-3 text-[#b9b9c2]">{c.course_type}</td>
-                      <td className="px-5 py-3">{c.course_credit}</td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => handleRemove(c.id)}
-                          disabled={removingId === c.id}
-                          className="rounded-xl border border-[#55555f] bg-transparent px-4 py-1.5 text-sm font-semibold text-[#ff9aa0] disabled:opacity-60"
-                        >
-                          {removingId === c.id ? "Removing…" : "Remove"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <p className="mb-3 text-sm text-muted">
+            {ordinal(semester)} Semester has {courses.length} {courses.length === 1 ? "course" : "courses"},{" "}
+            {totalCredits} credits.
+          </p>
+          <DataTable
+            key={semester}
+            label={`Courses of ${ordinal(semester)} Semester`}
+            columns={columns}
+            rows={courses}
+            rowKey={(row) => row.id}
+            defaultSort="code"
+            pageSize={15}
+            empty="No courses in this semester yet."
+          />
 
           {showCreate && (
             <CreateCourseModal
@@ -277,6 +298,21 @@ export default function CoursesPanel() {
               }}
               onError={setError}
             />
+          )}
+          {asking && (
+            <ConfirmDialog
+              danger
+              title={`Remove ${asking.course_code}?`}
+              confirmLabel="Remove course"
+              busyLabel="Removing…"
+              busy={removing}
+              error={removeError}
+              onConfirm={handleRemove}
+              onClose={() => setAsking(null)}
+            >
+              {asking.course_name} will be taken out of {ordinal(semester)} Semester. The course itself is not deleted,
+              so you can add it again.
+            </ConfirmDialog>
           )}
         </>
       )}
@@ -336,17 +372,9 @@ function CreateCourseModal({ semester, onClose, onDone, onError }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={onClose}>
-      <section
-        aria-label="Create new course"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-      >
-        <h2 className="mb-2 text-2xl font-bold">New course</h2>
-        <p className="mb-[26px] text-[15px] text-[#b9b9c2]">Creates the course in the database.</p>
-
-        <form onSubmit={onSubmit} noValidate>
-          <label className="mb-2 block text-sm font-semibold" htmlFor="c-code">Course code</label>
+    <Modal title="New course" subtitle="Adds a course to the course list." onClose={onClose}>
+      <form onSubmit={onSubmit} noValidate>
+        <Field id="c-code" label="Course code" required>
           <input
             id="c-code"
             type="text"
@@ -355,10 +383,10 @@ function CreateCourseModal({ semester, onClose, onDone, onError }) {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="c-title">Title</label>
+        </Field>
+        <Field id="c-title" label="Title" required>
           <input
             id="c-title"
             type="text"
@@ -367,74 +395,49 @@ function CreateCourseModal({ semester, onClose, onDone, onError }) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          <div className="flex gap-3">
-            <div className="w-full">
-              <label className="mb-2 block text-sm font-semibold" htmlFor="c-type">Type</label>
-              <select
-                id="c-type"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none focus:border-[#8f8f9a]"
-              >
-                <option value="Theory">Theory</option>
-                <option value="Lab">Lab</option>
-                <option value="Viva-Voce">Viva-Voce</option>
-              </select>
-            </div>
-            <div className="w-full">
-              <label className="mb-2 block text-sm font-semibold" htmlFor="c-credit">Credit</label>
-              <input
-                id="c-credit"
-                type="number"
-                min="0"
-                max="10"
-                step="0.5"
-                placeholder="3"
-                value={credit}
-                onChange={(e) => setCredit(e.target.value)}
-                required
-                className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-              />
-            </div>
-          </div>
-
-          <label className="mb-6 flex cursor-pointer items-center gap-3 text-[15px]">
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="c-type" label="Type" required className="">
+            <select id="c-type" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
+              <option value="Theory">Theory</option>
+              <option value="Lab">Lab</option>
+              <option value="Viva-Voce">Viva-Voce</option>
+            </select>
+          </Field>
+          <Field id="c-credit" label="Credit" required>
             <input
-              type="checkbox"
-              checked={addToSemester}
-              onChange={(e) => setAddToSemester(e.target.checked)}
-              className="h-4 w-4"
+              id="c-credit"
+              type="number"
+              min="0"
+              max="10"
+              step="0.5"
+              placeholder="3"
+              autoComplete="off"
+              value={credit}
+              onChange={(e) => setCredit(e.target.value)}
+              required
+              className={inputClass}
             />
-            Add to {ordinal(semester)} Semester after creating
-          </label>
-
-          {error && (
-            <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-              {error}
-            </p>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-base font-semibold text-[#232329] disabled:opacity-60"
-            >
-              {busy ? "Creating…" : "Create"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+          </Field>
+        </div>
+        <label className="mb-5 mt-2 flex cursor-pointer items-center gap-3 text-[15px]">
+          <input
+            type="checkbox"
+            checked={addToSemester}
+            onChange={(e) => setAddToSemester(e.target.checked)}
+            className="h-4 w-4"
+          />
+          Add to {ordinal(semester)} Semester after creating
+        </label>
+        <ErrorBanner>{error}</ErrorBanner>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy ? "Creating…" : "Create course"}
+          </button>
+        </DialogActions>
+      </form>
+    </Modal>
   );
 }

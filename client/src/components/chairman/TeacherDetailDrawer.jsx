@@ -43,7 +43,7 @@ function StatusBadge({ status }) {
   return (
     <span
       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-        active ? "bg-[#233d2b] text-[#9fe0b0]" : "bg-[#3a2a2c] text-[#f0b3b9]"
+        active ? "bg-success-soft text-success-ink" : "bg-danger-soft text-danger-ink"
       }`}
     >
       {active ? "Active" : "Inactive"}
@@ -54,24 +54,24 @@ function StatusBadge({ status }) {
 function DetailRow({ label, value }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-[#8f8f9b]">{label}</dt>
-      <dd className="mt-1 text-[15px] text-[#f2f2f4]">{value}</dd>
+      <dt className="text-xs uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="mt-1 text-[15px] text-ink">{value}</dd>
     </div>
   );
 }
 
 function Section({ title, subtitle, children }) {
   return (
-    <section className="border-t border-[#45454e] px-6 py-6">
+    <section className="border-t border-line px-6 py-6">
       <h3 className="text-lg font-bold">{title}</h3>
-      {subtitle ? <p className="mt-1 text-sm text-[#b9b9c2]">{subtitle}</p> : null}
+      {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
       <div className="mt-4">{children}</div>
     </section>
   );
 }
 
 function EmptyNote({ children }) {
-  return <p className="text-sm text-[#b9b9c2]">{children}</p>;
+  return <p className="text-sm text-muted">{children}</p>;
 }
 
 export default function TeacherDetailDrawer({ teacher, onClose }) {
@@ -129,19 +129,19 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="teacher-detail-title"
-        className="relative flex h-full w-full max-w-[620px] flex-col overflow-y-auto border-l border-[#45454e] bg-[#2e2e35] text-[#f2f2f4] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+        className="relative flex h-full w-full max-w-[620px] flex-col overflow-y-auto border-l border-line bg-surface text-ink shadow-xl"
       >
-        <header className="sticky top-0 z-10 border-b border-[#45454e] bg-[#2e2e35] px-6 py-5">
+        <header className="sticky top-0 z-10 border-b border-line bg-surface px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">Teacher details</p>
+              <p className="text-xs uppercase tracking-wide text-muted">Teacher details</p>
               <h2 id="teacher-detail-title" className="mt-1 text-2xl font-bold">
                 {teacher.name}
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StatusBadge status={teacher.status} />
                 {teacher.isChairman ? (
-                  <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                  <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                     Department chairman
                   </span>
                 ) : null}
@@ -150,7 +150,7 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold text-[#f2f2f4]"
+              className="rounded-md border border-line-strong px-4 py-2 text-sm font-semibold text-ink"
             >
               Close
             </button>
@@ -158,13 +158,13 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
         </header>
 
         {error ? (
-          <div className="border-t border-[#45454e] px-6 py-6">
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#7a3b40] bg-[#3a2a2c] px-4 py-3 text-sm text-[#ffd9dc]">
+          <div className="border-t border-line px-6 py-6">
+            <div className="flex items-center justify-between gap-4 rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               <span>{error}</span>
               <button
                 type="button"
                 onClick={() => setAttempt((value) => value + 1)}
-                className="rounded-lg bg-[#ffd9dc] px-3 py-1.5 font-semibold text-[#3a2a2c]"
+                className="rounded-lg bg-danger px-3 py-1.5 font-semibold text-on-accent"
               >
                 Retry
               </button>
@@ -173,7 +173,7 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
         ) : null}
 
         {loading ? (
-          <p className="px-6 py-6 text-sm text-[#b9b9c2]">Loading teacher details…</p>
+          <p className="px-6 py-6 text-sm text-muted">Loading teacher details…</p>
         ) : (
           <div>
             <Section
@@ -204,7 +204,7 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
                   {assignments.map((assignment) => (
                     <li
                       key={assignment._id}
-                      className="rounded-xl border border-[#45454e] bg-[#34333c] p-4"
+                      className="rounded-md border border-line bg-sunken p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -212,17 +212,17 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
                             {assignment.course?.course_code || "Course"}{" "}
                             {assignment.course?.course_name ? `— ${assignment.course.course_name}` : ""}
                           </p>
-                          <p className="mt-1 text-sm text-[#b9b9c2]">
+                          <p className="mt-1 text-sm text-muted">
                             Batch {assignment.session?.batch ?? "—"} · Semester{" "}
                             {assignment.semester ?? "—"} ·{" "}
                             {assignment.course?.course_credit ?? "—"} credits
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <span className="rounded-full bg-[#233d2b] px-2.5 py-1 text-xs font-semibold text-[#9fe0b0]">
+                          <span className="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success-ink">
                             Assigned
                           </span>
-                          <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                          <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                             {assignmentRole(assignment, teacher.id)}
                           </span>
                         </div>
@@ -244,7 +244,7 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
                   {committees.map((committee) => (
                     <li
                       key={committee._id}
-                      className="rounded-xl border border-[#45454e] bg-[#34333c] p-4"
+                      className="rounded-md border border-line bg-sunken p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -252,12 +252,12 @@ export default function TeacherDetailDrawer({ teacher, onClose }) {
                             Exam committee · Batch {committee.session?.batch ?? "—"} · Semester{" "}
                             {committee.semester ?? "—"}
                           </p>
-                          <p className="mt-1 text-sm text-[#b9b9c2]">
+                          <p className="mt-1 text-sm text-muted">
                             Formed {formatDate(committee.start)}
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                          <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                             {committeeRole(committee, teacher.id)}
                           </span>
                           <StatusBadge status={committee.status} />

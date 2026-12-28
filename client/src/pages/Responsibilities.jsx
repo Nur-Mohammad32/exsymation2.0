@@ -3,15 +3,8 @@ import { useOutletContext } from "react-router-dom";
 
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import Notifications from "../components/Notifications.jsx";
-import {
-  Card,
-  EmptyNote,
-  ErrorBanner,
-  Section,
-  formatDate,
-  serverError,
-} from "../components/chairman/ui.jsx";
+import { RecentNotifications } from "../components/Notifications.jsx";
+import { EmptyNote, ErrorBanner, Loading, Section, formatDate, serverError } from "../components/ui/index.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
 const courseTitle = (course) => [course?.course_code, course?.course_name].filter(Boolean).join(" · ");
@@ -22,14 +15,14 @@ function Duties({ title, rows, empty }) {
       {rows.length === 0 ? (
         <EmptyNote>{empty}</EmptyNote>
       ) : (
-        <div className="grid gap-2 md:grid-cols-2">
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {rows.map((row) => (
-            <Card key={row.id} className="text-sm">
+            <li key={row.id} className="px-4 py-3 text-sm">
               <p className="font-semibold">{row.title}</p>
-              <p className="text-[#b9b9c2]">{row.detail}</p>
-            </Card>
+              <p className="text-muted">{row.detail}</p>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </Section>
   );
@@ -62,10 +55,12 @@ export default function Responsibilities() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Welcome, {user?.name || "Teacher"}</h1>
-      <Notifications rows={notifications} onDismiss={dismiss} />
+      <p className="mb-6 text-[15px] text-muted">
+        Welcome, <strong className="text-ink">{user?.name || "Teacher"}</strong>. These are your current duties.
+      </p>
+      <RecentNotifications rows={notifications} onDismiss={dismiss} />
       <ErrorBanner>{error}</ErrorBanner>
-      {!data && !error && <EmptyNote>Loading your responsibilities…</EmptyNote>}
+      {!data && !error && <Loading>Loading your responsibilities…</Loading>}
       {data && (
         <>
           <Duties

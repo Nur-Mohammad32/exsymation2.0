@@ -19,7 +19,7 @@ function StatusBadge({ status }) {
   return (
     <span
       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-        active ? "bg-[#233d2b] text-[#9fe0b0]" : "bg-[#3a2a2c] text-[#f0b3b9]"
+        active ? "bg-success-soft text-success-ink" : "bg-danger-soft text-danger-ink"
       }`}
     >
       {active ? "Active" : "Inactive"}
@@ -30,17 +30,17 @@ function StatusBadge({ status }) {
 function DetailRow({ label, value }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-[#8f8f9b]">{label}</dt>
-      <dd className="mt-1 text-[15px] text-[#f2f2f4]">{value}</dd>
+      <dt className="text-xs uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="mt-1 text-[15px] text-ink">{value}</dd>
     </div>
   );
 }
 
 function Section({ title, subtitle, children }) {
   return (
-    <section className="border-t border-[#45454e] px-6 py-6">
+    <section className="border-t border-line px-6 py-6">
       <h3 className="text-lg font-bold">{title}</h3>
-      {subtitle ? <p className="mt-1 text-sm text-[#b9b9c2]">{subtitle}</p> : null}
+      {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -48,16 +48,16 @@ function Section({ title, subtitle, children }) {
 
 function StatTile({ label, value, hint }) {
   return (
-    <div className="rounded-xl border border-[#45454e] bg-[#34333c] p-4">
-      <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">{label}</p>
+    <div className="rounded-md border border-line bg-sunken p-4">
+      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-[#b9b9c2]">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
     </div>
   );
 }
 
 function EmptyNote({ children }) {
-  return <p className="text-sm text-[#b9b9c2]">{children}</p>;
+  return <p className="text-sm text-muted">{children}</p>;
 }
 
 function buildCourseRows(data) {
@@ -163,18 +163,18 @@ export default function BatchDetailDrawer({ batch, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="batch-detail-title"
-        className="relative flex h-full w-full max-w-[680px] flex-col overflow-y-auto border-l border-[#45454e] bg-[#2e2e35] text-[#f2f2f4] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+        className="relative flex h-full w-full max-w-[680px] flex-col overflow-y-auto border-l border-line bg-surface text-ink shadow-xl"
       >
-        <header className="sticky top-0 z-10 border-b border-[#45454e] bg-[#2e2e35] px-6 py-5">
+        <header className="sticky top-0 z-10 border-b border-line bg-surface px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">Batch details</p>
+              <p className="text-xs uppercase tracking-wide text-muted">Batch details</p>
               <h2 id="batch-detail-title" className="mt-1 text-2xl font-bold">
                 {batchData.batch} · {batchData.session}
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StatusBadge status={batchData.status} />
-                <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                   Semester {batchData.current_semester}
                 </span>
               </div>
@@ -182,7 +182,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold text-[#f2f2f4]"
+              className="rounded-md border border-line-strong px-4 py-2 text-sm font-semibold text-ink"
             >
               Close
             </button>
@@ -190,13 +190,13 @@ export default function BatchDetailDrawer({ batch, onClose }) {
         </header>
 
         {error ? (
-          <div className="border-t border-[#45454e] px-6 py-6">
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#7a3b40] bg-[#3a2a2c] px-4 py-3 text-sm text-[#ffd9dc]">
+          <div className="border-t border-line px-6 py-6">
+            <div className="flex items-center justify-between gap-4 rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               <span>{error}</span>
               <button
                 type="button"
                 onClick={() => setAttempt((value) => value + 1)}
-                className="rounded-lg bg-[#ffd9dc] px-3 py-1.5 font-semibold text-[#3a2a2c]"
+                className="rounded-lg bg-danger px-3 py-1.5 font-semibold text-on-accent"
               >
                 Retry
               </button>
@@ -205,7 +205,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
         ) : null}
 
         {loading ? (
-          <p className="px-6 py-6 text-sm text-[#b9b9c2]">Loading batch details…</p>
+          <p className="px-6 py-6 text-sm text-muted">Loading batch details…</p>
         ) : (
           <div>
             <Section title="Batch overview">
@@ -232,7 +232,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
                 <StatTile label="Active students" value="Not available" hint="No per-student records" />
                 <StatTile label="Inactive / withdrawn" value="Not available" hint="No per-student records" />
               </div>
-              <p className="mt-3 text-xs text-[#8f8f9b]">
+              <p className="mt-3 text-xs text-muted">
                 Exsymation 2.0 stores a recorded student count for each batch, not individual
                 student enrollment records, so active/inactive student counts cannot be derived.
               </p>
@@ -245,9 +245,9 @@ export default function BatchDetailDrawer({ batch, onClose }) {
               {courseRows.length === 0 ? (
                 <EmptyNote>No courses are configured for this batch in the current term.</EmptyNote>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-[#45454e]">
+                <div className="overflow-x-auto rounded-md border border-line">
                   <table className="w-full min-w-[540px] text-left text-sm">
-                    <thead className="bg-[#34333c] text-xs uppercase tracking-wide text-[#b9b9c2]">
+                    <thead className="bg-sunken text-xs uppercase tracking-wide text-muted">
                       <tr>
                         <th scope="col" className="px-4 py-3 font-semibold">Course</th>
                         <th scope="col" className="px-4 py-3 font-semibold">Credits</th>
@@ -257,28 +257,28 @@ export default function BatchDetailDrawer({ batch, onClose }) {
                     </thead>
                     <tbody>
                       {courseRows.map((course) => (
-                        <tr key={course.id} className="border-t border-[#45454e] align-top">
+                        <tr key={course.id} className="border-t border-line align-top">
                           <td className="px-4 py-3">
                             <p className="font-semibold">{course.course_code}</p>
-                            <p className="text-[#b9b9c2]">{course.course_name}</p>
+                            <p className="text-muted">{course.course_name}</p>
                           </td>
-                          <td className="px-4 py-3 text-[#b9b9c2]">{course.course_credit ?? "—"}</td>
+                          <td className="px-4 py-3 text-muted">{course.course_credit ?? "—"}</td>
                           <td className="px-4 py-3">
                             {course.teachers.length === 0 ? (
-                              <span className="text-[#b9b9c2]">Unassigned</span>
+                              <span className="text-muted">Unassigned</span>
                             ) : (
                               <ul className="flex flex-col gap-1">
                                 {course.teachers.map((teacher) => (
                                   <li key={`${course.id}-${teacher.name}-${teacher.role}`}>
                                     {teacher.name}{" "}
-                                    <span className="text-xs text-[#8f8f9b]">({teacher.role})</span>
+                                    <span className="text-xs text-muted">({teacher.role})</span>
                                   </li>
                                 ))}
                               </ul>
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                            <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                               Not tracked
                             </span>
                           </td>
@@ -319,7 +319,7 @@ export default function BatchDetailDrawer({ batch, onClose }) {
                   }
                 />
               </div>
-              <p className="mt-3 text-xs text-[#8f8f9b]">
+              <p className="mt-3 text-xs text-muted">
                 Course completion and result progress are not tracked per course in Exsymation 2.0,
                 so no completion percentage is calculated. Allocation coverage is the share of
                 current-term courses with at least one assigned examiner.

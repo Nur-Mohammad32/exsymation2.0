@@ -5,7 +5,7 @@ import CommitteeOverview from "../components/committee/CommitteeOverview.jsx";
 import ExaminersPanel from "../components/committee/ExaminersPanel.jsx";
 import ProceedingsPanel from "../components/committee/ProceedingsPanel.jsx";
 import RoutinePanel from "../components/committee/RoutinePanel.jsx";
-import { Badge, EmptyNote, ErrorBanner, statusTone } from "../components/chairman/ui.jsx";
+import { Badge, ErrorBanner, Loading, Message, linkClass, statusTone } from "../components/ui/index.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
 // The work of one committee. The main menu links to each group, and its views are tabs here. A panel stays open while
@@ -50,7 +50,7 @@ export default function CommitteePage() {
   const { committees, committeeError, loadCommittees } = useOutletContext();
   const { committeeId, group: groupKey = "overview", view: viewKey } = useParams();
 
-  if (committees === null) return <EmptyNote>Loading your committees…</EmptyNote>;
+  if (committees === null) return <Loading>Loading your committees…</Loading>;
   const committee = committees.find((row) => row._id === committeeId);
   if (!committee) return <Navigate to="/committees" replace />;
 
@@ -66,15 +66,15 @@ export default function CommitteePage() {
 
   return (
     <>
-      <Link to="/committees" className="text-sm text-[#b9b9c2] underline">
+      <Link to="/committees" className={`${linkClass} text-sm`}>
         All exam committees
       </Link>
       <div className="mb-5 mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">
+        <h2 className="text-xl font-bold">
           Session {committee.session?.session} – Batch {committee.session?.batch}
-        </h1>
+        </h2>
         <Badge tone={statusTone(committee.status)}>{committee.status}</Badge>
-        <span className="text-sm text-[#b9b9c2]">{termLabel(committee.semester)}</span>
+        <span className="text-sm text-muted">{termLabel(committee.semester)}</span>
       </div>
       <ErrorBanner>{committeeError}</ErrorBanner>
       {views?.length > 1 && (
@@ -84,18 +84,13 @@ export default function CommitteePage() {
         />
       )}
       {!canManageExam && (
-        <p className="mb-6 text-sm text-[#b9b9c2]">
+        <Message>
           {committee.status === "active"
             ? "You can view this committee. Only its chairman can make changes."
             : "This committee is closed. Its assignments and routines are read-only."}
-        </p>
+        </Message>
       )}
-      <Panel
-        key={`${committee._id}-${group.key}`}
-        view={view?.key}
-        committee={committee}
-        onChanged={loadCommittees}
-      />
+      <Panel key={`${committee._id}-${group.key}`} view={view?.key} committee={committee} onChanged={loadCommittees} />
     </>
   );
 }

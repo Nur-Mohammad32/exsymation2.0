@@ -4,16 +4,14 @@ import api from "../../api/client.js";
 import {
   Badge,
   Card,
+  ConfirmDialog,
   DetailRow,
-  ErrorBanner,
-  Modal,
   Section,
   formatDate,
-  ghostButtonClass,
-  primaryButtonClass,
+  dangerGhostButtonClass,
   serverError,
   statusTone,
-} from "../chairman/ui.jsx";
+} from "../ui/index.jsx";
 import { academicLevel, termLabel } from "../chairman/semesterTerms.js";
 
 const CLOSING = {
@@ -49,23 +47,17 @@ export default function CommitteeOverview({ committee, onChanged }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <Section
-          title="Committee"
-          action={<Badge tone={statusTone(committee.status)}>{committee.status}</Badge>}
-        >
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+      <Card className="py-4">
+        <Section title="Committee" action={<Badge tone={statusTone(committee.status)}>{committee.status}</Badge>}>
           <DetailRow label="Batch" value={committee.session?.batch} />
           <DetailRow label="Admission session" value={committee.session?.session} />
           <DetailRow label="Academic level" value={academicLevel(committee.semester)} />
           <DetailRow label="Semesters" value={termLabel(committee.semester)} />
-          <DetailRow
-            label="Duration"
-            value={`${formatDate(committee.start)} – ${formatDate(committee.end)}`}
-          />
+          <DetailRow label="Duration" value={`${formatDate(committee.start)} – ${formatDate(committee.end)}`} />
         </Section>
         {isCommitteeChairman && NEXT[committee.status].length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="mb-2 mt-4 flex flex-wrap gap-2">
             {NEXT[committee.status].map((status) => (
               <button
                 key={status}
@@ -74,7 +66,7 @@ export default function CommitteeOverview({ committee, onChanged }) {
                   setError("");
                   setPending(status);
                 }}
-                className={ghostButtonClass}
+                className={dangerGhostButtonClass}
               >
                 {CLOSING[status].label}
               </button>
@@ -83,7 +75,7 @@ export default function CommitteeOverview({ committee, onChanged }) {
         )}
       </Card>
 
-      <Card>
+      <Card className="py-4">
         <Section title="Members">
           <DetailRow label="Exam Committee Chairman" value={committee.chairman?.name} />
           <DetailRow label="Internal member" value={committee.member1?.name} />
@@ -104,18 +96,18 @@ export default function CommitteeOverview({ committee, onChanged }) {
       </Card>
 
       {pending && (
-        <Modal title={`${CLOSING[pending].label}?`} onClose={() => setPending(null)}>
-          <p className="mb-5 text-[15px] text-[#b9b9c2]">{CLOSING[pending].note}</p>
-          <ErrorBanner>{error}</ErrorBanner>
-          <div className="flex gap-3">
-            <button type="button" onClick={() => setPending(null)} className={ghostButtonClass}>
-              Cancel
-            </button>
-            <button type="button" onClick={confirm} disabled={busy} className={primaryButtonClass}>
-              {busy ? "Saving…" : "Confirm"}
-            </button>
-          </div>
-        </Modal>
+        <ConfirmDialog
+          danger
+          title={`${CLOSING[pending].label}?`}
+          confirmLabel={CLOSING[pending].label}
+          busyLabel="Saving…"
+          busy={busy}
+          error={error}
+          onConfirm={confirm}
+          onClose={() => setPending(null)}
+        >
+          {CLOSING[pending].note}
+        </ConfirmDialog>
       )}
     </div>
   );

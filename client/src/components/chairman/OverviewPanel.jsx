@@ -1,31 +1,20 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import api from "../../api/client.js";
-import {
-  Badge,
-  EmptyNote,
-  ErrorBanner,
-  formatDate,
-  serverError,
-  statusTone,
-} from "./ui.jsx";
+import StatCard from "../StatCard.jsx";
+import { EmptyNote, ErrorBanner, Loading, Section, formatDate, linkClass, serverError } from "../ui/index.jsx";
 import { termLabel } from "./semesterTerms.js";
 
-function StatCard({ label, value, hint, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-2xl border border-[#45454e] bg-[#2e2e35] px-5 py-4 text-left"
-    >
-      <p className="text-sm text-[#b9b9c2]">{label}</p>
-      <p className="mt-1 text-2xl font-bold">{value}</p>
-      <p className="text-xs text-[#8f8f9a]">{hint}</p>
-    </button>
-  );
-}
+const listClass = "divide-y divide-line rounded-lg border border-line bg-surface";
 
-export default function OverviewPanel({ onNavigate }) {
+const ViewAll = ({ to, what }) => (
+  <Link to={to} className={`${linkClass} text-sm`}>
+    View all {what}
+  </Link>
+);
+
+export default function OverviewPanel() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -54,7 +43,7 @@ export default function OverviewPanel({ onNavigate }) {
   }, []);
 
   if (error) return <ErrorBanner>{error}</ErrorBanner>;
-  if (!data) return <EmptyNote>Loading overview…</EmptyNote>;
+  if (!data) return <Loading>Loading overview…</Loading>;
 
   const activeTeachers = data.teachers.filter((row) => row.status === "active").length;
   const activeBatches = data.batches.filter((row) => row.status === "active").length;
@@ -63,109 +52,70 @@ export default function OverviewPanel({ onNavigate }) {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">Chairman overview</h1>
-        <p className="mt-1 text-[15px] text-[#b9b9c2]">
-          Monitor teachers, running batches, and examination committees from one place.
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="mb-8 grid gap-4 sm:grid-cols-3">
         <StatCard
-          label="Teachers"
+          to="/chairman/teachers"
+          icon="users"
+          label="Active teachers"
           value={activeTeachers}
-          hint={`active / ${data.teachers.length} total`}
-          onClick={() => onNavigate("teachers")}
+          hint={`${data.teachers.length} in total`}
         />
         <StatCard
-          label="Batches"
+          to="/chairman/batches"
+          icon="layers"
+          label="Active batches"
           value={activeBatches}
-          hint={`active / ${data.batches.length} total`}
-          onClick={() => onNavigate("batches")}
+          hint={`${data.batches.length} in total`}
         />
         <StatCard
+          to="/chairman/committees"
+          icon="badge"
           label="Active committees"
           value={activeCommittees.length}
-          hint="within the current term"
-          onClick={() => onNavigate("committees")}
+          hint="Create or edit committees"
         />
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[#45454e] bg-[#2e2e35] p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
-              Active committees
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("committees")}
-              className="text-sm font-semibold underline underline-offset-4"
-            >
-              View all
-            </button>
-          </div>
+      <div className="grid items-start gap-x-6 lg:grid-cols-2">
+        <Section title="Active committees" action={<ViewAll to="/chairman/committees" what="committees" />}>
           {activeCommittees.length === 0 ? (
             <EmptyNote>No active committees right now.</EmptyNote>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className={listClass}>
               {activeCommittees.slice(0, 5).map((committee) => (
-                <li
-                  key={committee._id}
-                  className="rounded-xl border border-[#3a3a43] bg-[#34333c] px-4 py-3"
-                >
-                  <p className="text-sm font-semibold">
-                    {committee.session?.session || "Session"} ·{" "}
-                    {committee.session?.batch || "Batch"} · {termLabel(committee.semester)}
+                <li key={committee._id} className="px-4 py-3 text-sm">
+                  <p className="font-semibold">
+                    {committee.session?.session || "Session"} · {committee.session?.batch || "Batch"} ·{" "}
+                    {termLabel(committee.semester)}
                   </p>
-                  <p className="text-sm text-[#b9b9c2]">
-                    Chairman: {committee.chairman?.name || "—"}
-                  </p>
-                  <p className="text-xs text-[#8f8f9a]">
+                  <p>Chairman: {committee.chairman?.name || "—"}</p>
+                  <p className="text-muted">
                     {formatDate(committee.start)} – {formatDate(committee.end)}
                   </p>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Section>
 
-        <section className="rounded-2xl border border-[#45454e] bg-[#2e2e35] p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
-              Running batches
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("batches")}
-              className="text-sm font-semibold underline underline-offset-4"
-            >
-              View all
-            </button>
-          </div>
+        <Section title="Running batches" action={<ViewAll to="/chairman/batches" what="batches" />}>
           {runningBatches.length === 0 ? (
             <EmptyNote>No running batches.</EmptyNote>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className={listClass}>
               {runningBatches.map((batch) => (
-                <li
-                  key={batch.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#3a3a43] bg-[#34333c] px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">
-                      {batch.session} · {batch.batch}
-                    </p>
-                    <p className="text-xs text-[#8f8f9a]">
-                      Semester {batch.current_semester} · {batch.student_number} students
-                    </p>
-                  </div>
-                  <Badge tone={statusTone(batch.status)}>{batch.status}</Badge>
+                <li key={batch.id} className="px-4 py-3 text-sm">
+                  <p className="font-semibold">
+                    {batch.session} · {batch.batch}
+                  </p>
+                  <p className="text-muted">
+                    Semester {batch.current_semester} · {batch.student_number} students
+                  </p>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Section>
       </div>
     </div>
   );

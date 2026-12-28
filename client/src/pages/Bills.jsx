@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import BillPanel from "../components/BillPanel.jsx";
 import useDocuments from "../components/useDocuments.js";
-import { Card, EmptyNote, ErrorBanner } from "../components/chairman/ui.jsx";
+import { Card, EmptyNote, ErrorBanner, Loading, PageIntro, linkClass } from "../components/ui/index.jsx";
 
 export default function Bills() {
   const { documents, error, reload } = useDocuments();
@@ -11,11 +11,9 @@ export default function Bills() {
 
   return (
     <div>
-      <p className="mb-6 text-[15px] text-[#b9b9c2]">
-        A bill is made from a কার্যবিবরণী that names you, at the rates set by the admin.
-      </p>
+      <PageIntro>A bill is made from a কার্যবিবরণী that names you, at the rates set by the admin.</PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
-      {!rows && !error && <EmptyNote>Loading…</EmptyNote>}
+      {!rows && !error && <Loading>Loading…</Loading>}
       {rows?.length === 0 && <EmptyNote>Nothing to bill yet. No কার্যবিবরণী has been sent to you.</EmptyNote>}
       {rows?.map((doc) => (
         <Card key={doc._id} className="mb-4">
@@ -23,7 +21,7 @@ export default function Bills() {
             <h2 className="font-semibold">
               Batch {doc.batch}, Semester {doc.semester} · Version {doc.version}
             </h2>
-            <Link to={`/documents?open=${doc._id}`} className="text-sm underline">
+            <Link to={`/documents?open=${doc._id}`} className={`${linkClass} text-sm`}>
               Open কার্যবিবরণী
             </Link>
           </div>

@@ -1,13 +1,39 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
+import {
+  Badge,
+  DataTable,
+  DialogActions,
+  ErrorBanner,
+  Field,
+  Icon,
+  Loading,
+  Modal,
+  PageIntro,
+  inputClass,
+  primaryButtonClass,
+  serverError,
+  statusTone,
+} from "../ui/index.jsx";
 
-function serverError(err, fallback) {
-  const details = err.response?.data?.details?.fieldErrors;
-  const firstDetail =
-    (details && Object.values(details).flat()[0]) || null;
-  return firstDetail || err.response?.data?.error || fallback;
-}
+const COLUMNS = [
+  { key: "session", title: "Session", sort: (row) => row.session, render: (row) => <strong>{row.session}</strong> },
+  { key: "batch", title: "Batch", sort: (row) => row.batch, render: (row) => row.batch },
+  {
+    key: "semester",
+    title: "Current semester",
+    sort: (row) => row.current_semester,
+    render: (row) => row.current_semester,
+  },
+  { key: "students", title: "Students", sort: (row) => row.student_number, render: (row) => row.student_number },
+  {
+    key: "status",
+    title: "Status",
+    sort: (row) => row.status,
+    render: (row) => <Badge tone={statusTone(row.status)}>{row.status}</Badge>,
+  },
+];
 
 export default function BatchesPanel() {
   const [batches, setBatches] = useState([]);
@@ -35,60 +61,34 @@ export default function BatchesPanel() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Batches</h1>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="rounded-xl bg-[#f2f2f4] px-4 py-2.5 text-sm font-semibold text-[#232329]"
-        >
-          Create batch
-        </button>
-      </div>
+      <PageIntro
+        action={
+          <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+            <Icon name="plus" />
+            Create batch
+          </button>
+        }
+      >
+        Student batches, the semester each one is in, and how many students it has.
+      </PageIntro>
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-          {error}
-        </p>
-      )}
+      <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <p className="text-[15px] text-[#b9b9c2]">Loading batches…</p>
-      ) : batches.length === 0 ? (
-        <p className="text-[15px] text-[#b9b9c2]">No batches found.</p>
+        <Loading>Loading batches…</Loading>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-[15px]">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                <th className="px-5 py-3 font-semibold">SESSION</th>
-                <th className="px-5 py-3 font-semibold">BATCH</th>
-                <th className="px-5 py-3 font-semibold">CURRENT SEMESTER</th>
-                <th className="px-5 py-3 font-semibold">STUDENTS</th>
-                <th className="px-5 py-3 font-semibold">STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {batches.map((b) => (
-                <tr key={b.id} className="border-b border-[#45454e] last:border-0">
-                  <td className="px-5 py-3 font-semibold">{b.session}</td>
-                  <td className="px-5 py-3">{b.batch}</td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">{b.current_semester}</td>
-                  <td className="px-5 py-3">{b.student_number}</td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">{b.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {showCreate && (
-        <CreateBatchModal
-          onClose={() => setShowCreate(false)}
-          onCreated={load}
-          onError={setError}
+        <DataTable
+          label="Batches"
+          columns={COLUMNS}
+          rows={batches}
+          rowKey={(row) => row.id}
+          empty="No batches yet. Create the first one."
+          searchLabel="Search by session or batch"
+          searchText={(row) => `${row.session} ${row.batch}`}
         />
       )}
+
+      {showCreate && <CreateBatchModal onClose={() => setShowCreate(false)} onCreated={load} onError={setError} />}
     </div>
   );
 }
@@ -141,105 +141,75 @@ function CreateBatchModal({ onClose, onCreated, onError }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={onClose}>
-      <section
-        aria-label="Create batch"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-      >
-        <h2 className="mb-2 text-2xl font-bold">Create batch</h2>
-        <p className="mb-[26px] text-[15px] text-[#b9b9c2]">Adds a new session batch.</p>
-
-        <form onSubmit={onSubmit} noValidate>
-          <label className="mb-2 block text-sm font-semibold" htmlFor="b-session">Session</label>
-          <input
-            id="b-session"
-            type="text"
-            placeholder="2023-24"
-            autoComplete="off"
-            value={session}
-            onChange={(e) => setSession(e.target.value)}
-            required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-          />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="b-batch">Batch</label>
-          <input
-            id="b-batch"
-            type="text"
-            placeholder="52"
-            autoComplete="off"
-            value={batch}
-            onChange={(e) => setBatch(e.target.value)}
-            required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-          />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="b-num">Number of students</label>
-          <input
-            id="b-num"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="60"
-            value={studentNumber}
-            onChange={(e) => setStudentNumber(e.target.value)}
-            required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-          />
-
-          <div className="flex gap-3">
-            <div className="w-full">
-              <label className="mb-2 block text-sm font-semibold" htmlFor="b-sem">Current semester</label>
-              <select
-                id="b-sem"
-                value={currentSemester}
-                onChange={(e) => setCurrentSemester(e.target.value)}
-                className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none focus:border-[#8f8f9a]"
-              >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div className="w-full">
-              <label className="mb-2 block text-sm font-semibold" htmlFor="b-status">Status</label>
-              <select
-                id="b-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none focus:border-[#8f8f9a]"
-              >
-                <option value="active">active</option>
-                <option value="inactive">inactive</option>
-              </select>
-            </div>
-          </div>
-
-          {error && (
-            <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-              {error}
-            </p>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold"
+    <Modal title="Create batch" subtitle="Adds a new session batch." onClose={onClose}>
+      <form onSubmit={onSubmit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="b-session" label="Session" required className="">
+            <input
+              id="b-session"
+              type="text"
+              placeholder="2023-24"
+              autoComplete="off"
+              value={session}
+              onChange={(e) => setSession(e.target.value)}
+              required
+              className={inputClass}
+            />
+          </Field>
+          <Field id="b-batch" label="Batch" required className="">
+            <input
+              id="b-batch"
+              type="text"
+              placeholder="52"
+              autoComplete="off"
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+              required
+              className={inputClass}
+            />
+          </Field>
+          <Field id="b-num" label="Number of students" required className="">
+            <input
+              id="b-num"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="60"
+              autoComplete="off"
+              value={studentNumber}
+              onChange={(e) => setStudentNumber(e.target.value)}
+              required
+              className={inputClass}
+            />
+          </Field>
+          <Field id="b-sem" label="Current semester" required className="">
+            <select
+              id="b-sem"
+              value={currentSemester}
+              onChange={(e) => setCurrentSemester(e.target.value)}
+              className={inputClass}
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-base font-semibold text-[#232329] disabled:opacity-60"
-            >
-              {busy ? "Creating…" : "Create"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="b-status" label="Status" required>
+            <select id="b-status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputClass}>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </Field>
+        </div>
+        <ErrorBanner>{error}</ErrorBanner>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy ? "Creating…" : "Create batch"}
+          </button>
+        </DialogActions>
+      </form>
+    </Modal>
   );
 }

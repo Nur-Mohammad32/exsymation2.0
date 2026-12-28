@@ -2,6 +2,17 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext.jsx";
+import AuthPage from "../components/AuthPage.jsx";
+import {
+  Card,
+  ErrorBanner,
+  Field,
+  PageIntro,
+  PasswordInput,
+  ghostButtonClass,
+  inputClass,
+  primaryButtonClass,
+} from "../components/ui/index.jsx";
 
 // Fills the screen on first login. Otherwise it is a page of the dashboard.
 export default function ChangePassword() {
@@ -32,27 +43,20 @@ export default function ChangePassword() {
     } catch (err) {
       const details = err.response?.data?.details?.fieldErrors;
       const firstDetail =
-        (details && (details.email?.[0] || details.currentPassword?.[0] || details.newPassword?.[0])) ||
-        null;
+        (details && (details.email?.[0] || details.currentPassword?.[0] || details.newPassword?.[0])) || null;
       setError(firstDetail || err.response?.data?.error || "Password change failed");
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <div className={mustChangePassword ? "min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]" : ""}>
-      <section className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]" aria-label="Change password">
-        <h1 className="mb-2 text-3xl font-bold">Change password</h1>
-        <p className="mb-[26px] text-[15px] text-[#b9b9c2]">
-          {mustChangePassword
-            ? "Your account requires a password change before continuing."
-            : "Choose a new password (min 8 characters)."}
-        </p>
-        <form onSubmit={onSubmit} noValidate>
-          <label className="mb-2 block text-sm font-semibold" htmlFor="email">
-            Email
-          </label>
+  const intro = mustChangePassword
+    ? "Your account requires a password change before continuing. You will sign in again with the new password."
+    : "You will be signed out and must sign in again with the new password.";
+  const form = (
+    <>
+      <form onSubmit={onSubmit} noValidate>
+        <Field id="email" label="Email" required>
           <input
             id="email"
             type="email"
@@ -60,55 +64,56 @@ export default function ChangePassword() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] text-[#f2f2f4] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-          <label className="mb-2 block text-sm font-semibold" htmlFor="current">
-            Current password
-          </label>
-          <input
+        </Field>
+        <Field id="current" label="Current password" required>
+          <PasswordInput
             id="current"
-            type="password"
             autoComplete="current-password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
           />
-          <label className="mb-2 block text-sm font-semibold" htmlFor="next">
-            New password
-          </label>
-          <input
+        </Field>
+        <Field id="next" label="New password" required hint="At least 8 characters.">
+          <PasswordInput
             id="next"
-            type="password"
             autoComplete="new-password"
+            aria-describedby="next-hint"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
-            className="mb-6 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
           />
-          {error && (
-            <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-base font-semibold text-[#232329] disabled:opacity-60"
-          >
-            {busy ? "Saving…" : "Save new password"}
-          </button>
-        </form>
-        {mustChangePassword && (
-          <button
-            type="button"
-            onClick={logout}
-            className="mt-3 w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold text-[#f2f2f4]"
-          >
-            Logout
-          </button>
-        )}
-      </section>
+        </Field>
+        <ErrorBanner>{error}</ErrorBanner>
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${primaryButtonClass} ${mustChangePassword ? "w-full py-2.5" : ""}`}
+        >
+          {busy ? "Saving…" : "Save new password"}
+        </button>
+      </form>
+      {mustChangePassword && (
+        <button type="button" onClick={logout} className={`${ghostButtonClass} mt-3 w-full py-2.5`}>
+          Logout
+        </button>
+      )}
+    </>
+  );
+
+  if (mustChangePassword) {
+    return (
+      <AuthPage title="Change password" intro={intro}>
+        {form}
+      </AuthPage>
+    );
+  }
+  return (
+    <div className="max-w-lg">
+      <PageIntro>{intro}</PageIntro>
+      <Card className="py-5">{form}</Card>
     </div>
   );
 }

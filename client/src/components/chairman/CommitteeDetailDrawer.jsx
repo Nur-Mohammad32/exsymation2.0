@@ -11,10 +11,10 @@ const STATE_LABELS = {
 };
 
 const STATE_TONES = {
-  running: "bg-[#233d2b] text-[#9fe0b0]",
-  scheduled: "bg-[#2f3348] text-[#b3c0f5]",
-  completed: "bg-[#3a3326] text-[#e7c98a]",
-  inactive: "bg-[#3a2a2c] text-[#f0b3b9]",
+  running: "bg-success-soft text-success-ink",
+  scheduled: "bg-info-soft text-info-ink",
+  completed: "bg-warning-soft text-warning-ink",
+  inactive: "bg-danger-soft text-danger-ink",
 };
 
 function formatDate(value) {
@@ -32,7 +32,7 @@ function StateBadge({ state }) {
   return (
     <span
       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-        STATE_TONES[state] || "bg-[#34333c] text-[#d7d7dd]"
+        STATE_TONES[state] || "bg-sunken text-ink"
       }`}
     >
       {STATE_LABELS[state] || state}
@@ -43,17 +43,17 @@ function StateBadge({ state }) {
 function DetailRow({ label, value }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-[#8f8f9b]">{label}</dt>
-      <dd className="mt-1 text-[15px] text-[#f2f2f4]">{value}</dd>
+      <dt className="text-xs uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="mt-1 text-[15px] text-ink">{value}</dd>
     </div>
   );
 }
 
 function Section({ title, subtitle, children }) {
   return (
-    <section className="border-t border-[#45454e] px-6 py-6">
+    <section className="border-t border-line px-6 py-6">
       <h3 className="text-lg font-bold">{title}</h3>
-      {subtitle ? <p className="mt-1 text-sm text-[#b9b9c2]">{subtitle}</p> : null}
+      {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -62,16 +62,16 @@ function Section({ title, subtitle, children }) {
 function RoleCard({ role, person, highlighted }) {
   return (
     <div
-      className={`rounded-xl border p-4 ${
+      className={`rounded-md border p-4 ${
         highlighted
-          ? "border-[#5b6bbd] bg-[#2c3049]"
-          : "border-[#45454e] bg-[#34333c]"
+          ? "border-info-line bg-info-soft"
+          : "border-line bg-sunken"
       }`}
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">{role}</p>
+        <p className="text-xs uppercase tracking-wide text-muted">{role}</p>
         {highlighted ? (
-          <span className="rounded-full bg-[#3b4478] px-2.5 py-1 text-xs font-semibold text-[#d7dcff]">
+          <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-info-ink">
             Leads committee
           </span>
         ) : null}
@@ -146,18 +146,18 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="committee-detail-title"
-        className="relative flex h-full w-full max-w-[640px] flex-col overflow-y-auto border-l border-[#45454e] bg-[#2e2e35] text-[#f2f2f4] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+        className="relative flex h-full w-full max-w-[640px] flex-col overflow-y-auto border-l border-line bg-surface text-ink shadow-xl"
       >
-        <header className="sticky top-0 z-10 border-b border-[#45454e] bg-[#2e2e35] px-6 py-5">
+        <header className="sticky top-0 z-10 border-b border-line bg-surface px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">Committee details</p>
+              <p className="text-xs uppercase tracking-wide text-muted">Committee details</p>
               <h2 id="committee-detail-title" className="mt-1 text-2xl font-bold">
                 {data.identifier}
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StateBadge state={data.state} />
-                <span className="rounded-full bg-[#34333c] px-2.5 py-1 text-xs font-semibold text-[#d7d7dd]">
+                <span className="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-ink">
                   {termLabel(data.semester)}
                 </span>
               </div>
@@ -165,7 +165,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold text-[#f2f2f4]"
+              className="rounded-md border border-line-strong px-4 py-2 text-sm font-semibold text-ink"
             >
               Close
             </button>
@@ -173,13 +173,13 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
         </header>
 
         {error ? (
-          <div className="border-t border-[#45454e] px-6 py-6">
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#7a3b40] bg-[#3a2a2c] px-4 py-3 text-sm text-[#ffd9dc]">
+          <div className="border-t border-line px-6 py-6">
+            <div className="flex items-center justify-between gap-4 rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               <span>{error}</span>
               <button
                 type="button"
                 onClick={() => setAttempt((value) => value + 1)}
-                className="rounded-lg bg-[#ffd9dc] px-3 py-1.5 font-semibold text-[#3a2a2c]"
+                className="rounded-lg bg-danger px-3 py-1.5 font-semibold text-on-accent"
               >
                 Retry
               </button>
@@ -188,7 +188,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
         ) : null}
 
         {loading ? (
-          <p className="px-6 py-6 text-sm text-[#b9b9c2]">Loading committee details…</p>
+          <p className="px-6 py-6 text-sm text-muted">Loading committee details…</p>
         ) : (
           <div>
             <Section title="Committee information">
@@ -216,9 +216,9 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
                   ? supporting.map((member) => (
                       <div
                         key={member.id}
-                        className="rounded-xl border border-[#45454e] bg-[#34333c] p-4"
+                        className="rounded-md border border-line bg-sunken p-4"
                       >
-                        <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">
+                        <p className="text-xs uppercase tracking-wide text-muted">
                           {member.role}
                         </p>
                         <p className="mt-2 font-semibold">{member.name}</p>
@@ -230,13 +230,13 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
                     ))
                   : null}
                 {data.external ? (
-                  <div className="rounded-xl border border-[#45454e] bg-[#34333c] p-4">
-                    <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">
+                  <div className="rounded-md border border-line bg-sunken p-4">
+                    <p className="text-xs uppercase tracking-wide text-muted">
                       External member
                     </p>
                     <p className="mt-2 font-semibold">{data.external.name}</p>
                     {data.external.institution ? (
-                      <p className="mt-1 text-sm text-[#b9b9c2]">{data.external.institution}</p>
+                      <p className="mt-1 text-sm text-muted">{data.external.institution}</p>
                     ) : null}
                   </div>
                 ) : null}
@@ -248,7 +248,7 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
               subtitle="Examination routines recorded for this batch and semester term, nearest first."
             >
               {exams.length === 0 ? (
-                <p className="text-sm text-[#b9b9c2]">
+                <p className="text-sm text-muted">
                   No upcoming examinations are currently scheduled for this committee.
                 </p>
               ) : (
@@ -256,21 +256,21 @@ export default function CommitteeDetailDrawer({ committee, onClose }) {
                   {exams.map((exam) => (
                     <li
                       key={exam.id}
-                      className="rounded-xl border border-[#45454e] bg-[#34333c] p-4"
+                      className="rounded-md border border-line bg-sunken p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="font-semibold">{exam.name}</p>
-                          <p className="mt-1 text-sm text-[#b9b9c2]">
+                          <p className="mt-1 text-sm text-muted">
                             {exam.course?.code || "—"} · {data.batch || "—"} · Semester{" "}
                             {exam.semester}
                           </p>
                         </div>
-                        <span className="rounded-full bg-[#233d2b] px-2.5 py-1 text-xs font-semibold text-[#9fe0b0]">
+                        <span className="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success-ink">
                           {exam.status}
                         </span>
                       </div>
-                      <p className="mt-2 text-sm text-[#d7d7dd]">
+                      <p className="mt-2 text-sm text-ink">
                         {formatDate(exam.date)} · {exam.time || "Time not recorded"}
                         {exam.type ? ` · ${exam.type}` : ""}
                       </p>

@@ -4,16 +4,21 @@ import api from "../../api/client.js";
 import {
   Badge,
   Card,
+  DataTable,
   DetailRow,
   Drawer,
   EmptyNote,
   ErrorBanner,
+  Loading,
+  PageIntro,
+  SearchInput,
   Section,
   formatDate,
+  ghostButtonClass,
   inputClass,
   serverError,
   statusTone,
-} from "./ui.jsx";
+} from "../ui/index.jsx";
 import { termLabel } from "./semesterTerms.js";
 
 function personName(person) {
@@ -85,105 +90,95 @@ export default function BatchesPanel() {
     return `${batch.session} ${batch.batch}`.toLowerCase().includes(needle);
   });
 
+  const columns = [
+    {
+      key: "session",
+      title: "Session and batch",
+      sort: (row) => `${row.session} ${row.batch}`,
+      render: (row) => (
+        <>
+          <span className="block font-semibold">
+            {row.session} · {row.batch}
+          </span>
+          <span className="text-muted">{row.student_number} students</span>
+        </>
+      ),
+    },
+    {
+      key: "semester",
+      title: "Semester",
+      sort: (row) => row.current_semester,
+      render: (row) => row.current_semester,
+    },
+    {
+      key: "status",
+      title: "Status",
+      sort: (row) => row.status,
+      render: (row) => <Badge tone={statusTone(row.status)}>{row.status}</Badge>,
+    },
+    {
+      key: "work",
+      title: "Examination work",
+      render: (row) => (
+        <>
+          <span className="block">
+            {row.assignments} assignments, {row.routines} routines, {row.committees} committees
+          </span>
+          {row.active_committee_semesters.length > 0 && (
+            <span className="text-muted">Active committee: semester {row.active_committee_semesters.join(", ")}</span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => openBatch(row)}
+          aria-label={`View details of ${row.session}, ${row.batch}`}
+          className={ghostButtonClass}
+        >
+          View details
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Batches</h1>
-          <p className="mt-1 text-[15px] text-[#b9b9c2]">
-            Review running batches, semester courses, examiner assignments, and routines.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="w-full sm:w-64">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search session or batch"
-              className={inputClass}
-              aria-label="Search batches"
-            />
-          </div>
-          <div className="w-full sm:w-40">
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className={inputClass}
-              aria-label="Filter by status"
-            >
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
+      <PageIntro>Review running batches, semester courses, examiner assignments, and routines.</PageIntro>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <SearchInput label="Search by session or batch" value={query} onChange={setQuery} />
+        <div className="w-full sm:w-44">
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+            className={inputClass}
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
         </div>
       </div>
 
       <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <EmptyNote>Loading batches…</EmptyNote>
-      ) : visible.length === 0 ? (
-        <EmptyNote>No batches match the current filters.</EmptyNote>
+        <Loading>Loading batches…</Loading>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-[15px]">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                <th className="px-5 py-3 font-semibold">SESSION</th>
-                <th className="px-5 py-3 font-semibold">BATCH</th>
-                <th className="px-5 py-3 font-semibold">SEMESTER</th>
-                <th className="px-5 py-3 font-semibold">STUDENTS</th>
-                <th className="px-5 py-3 font-semibold">STATUS</th>
-                <th className="px-5 py-3 font-semibold">ACTIVITY</th>
-                <th className="px-5 py-3 font-semibold" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((batch) => (
-                <tr key={batch.id} className="border-b border-[#45454e] last:border-0">
-                  <td className="px-5 py-3 font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => openBatch(batch)}
-                      className="text-left underline-offset-4 hover:underline"
-                    >
-                      {batch.session}
-                    </button>
-                  </td>
-                  <td className="px-5 py-3">{batch.batch}</td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">{batch.current_semester}</td>
-                  <td className="px-5 py-3">{batch.student_number}</td>
-                  <td className="px-5 py-3">
-                    <Badge tone={statusTone(batch.status)}>{batch.status}</Badge>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      <Badge>Assignments {batch.assignments}</Badge>
-                      <Badge>Routines {batch.routines}</Badge>
-                      <Badge>Committees {batch.committees}</Badge>
-                      {batch.active_committee_semesters.length > 0 && (
-                        <Badge tone="info">
-                          Active committee: sem {batch.active_committee_semesters.join(", ")}
-                        </Badge>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => openBatch(batch)}
-                      className="rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold"
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Batches"
+          columns={columns}
+          rows={visible}
+          rowKey={(row) => row.id}
+          empty="No batches match the current filters."
+        />
       )}
 
       {selected && (
@@ -192,7 +187,7 @@ export default function BatchesPanel() {
           subtitle={`Current semester ${selected.current_semester}`}
           onClose={closeDetail}
         >
-          {detailLoading && <EmptyNote>Loading batch details…</EmptyNote>}
+          {detailLoading && <Loading>Loading batch details…</Loading>}
           <ErrorBanner>{detailError}</ErrorBanner>
           {detail && (
             <>
@@ -221,7 +216,7 @@ export default function BatchesPanel() {
                           <p className="text-sm font-semibold">
                             {course.course_code} — {course.course_name}
                           </p>
-                          <p className="text-xs text-[#8f8f9a]">
+                          <p className="text-xs text-muted">
                             {course.course_type} · {course.course_credit} credits
                           </p>
                         </div>
@@ -239,15 +234,12 @@ export default function BatchesPanel() {
                     {detail.assignments.map((assignment) => (
                       <Card key={assignment._id}>
                         <p className="text-sm font-semibold">
-                          {assignment.course?.course_code || "Course"} —{" "}
-                          {assignment.course?.course_name || ""}
+                          {assignment.course?.course_code || "Course"} — {assignment.course?.course_name || ""}
                         </p>
-                        <dl className="mt-2 grid gap-1 text-xs text-[#b9b9c2]">
+                        <dl className="mt-2 grid gap-1 text-xs text-muted">
                           <div className="flex gap-2">
                             <dt className="shrink-0 font-semibold">First examiner(s):</dt>
-                            <dd>
-                              {(assignment.firstExaminers || []).map(personName).join(", ") || "—"}
-                            </dd>
+                            <dd>{(assignment.firstExaminers || []).map(personName).join(", ") || "—"}</dd>
                           </div>
                           <div className="flex gap-2">
                             <dt className="shrink-0 font-semibold">Second examiner:</dt>
@@ -278,16 +270,14 @@ export default function BatchesPanel() {
                       <Card key={routine._id}>
                         <div className="flex items-start justify-between gap-3">
                           <p className="text-sm font-semibold">
-                            {routine.course?.course_code || "Course"} —{" "}
-                            {routine.course?.course_name || ""}
+                            {routine.course?.course_code || "Course"} — {routine.course?.course_name || ""}
                           </p>
-                          <p className="shrink-0 text-xs text-[#8f8f9a]">
+                          <p className="shrink-0 text-xs text-muted">
                             {formatDate(routine.date)} · {routine.time}
                           </p>
                         </div>
-                        <p className="mt-1 text-xs text-[#b9b9c2]">
-                          Invigilators:{" "}
-                          {(routine.invigilators || []).map(personName).join(", ") || "—"}
+                        <p className="mt-1 text-xs text-muted">
+                          Invigilators: {(routine.invigilators || []).map(personName).join(", ") || "—"}
                         </p>
                       </Card>
                     ))}
@@ -305,31 +295,26 @@ export default function BatchesPanel() {
                         <div className="mb-2 flex items-start justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold">{termLabel(committee.semester)}</p>
-                            <p className="text-xs text-[#8f8f9a]">
+                            <p className="text-xs text-muted">
                               {formatDate(committee.start)} – {formatDate(committee.end)}
                             </p>
                           </div>
                           <Badge tone={statusTone(committee.status)}>{committee.status}</Badge>
                         </div>
-                        <p className="text-xs text-[#b9b9c2]">
-                          Chairman: {personName(committee.chairman)} · Members:{" "}
-                          {personName(committee.member1)}, {personName(committee.member2)}
+                        <p className="text-xs text-muted">
+                          Chairman: {personName(committee.chairman)} · Members: {personName(committee.member1)},{" "}
+                          {personName(committee.member2)}
                         </p>
                         {(committee.tabulator1 || committee.tabulator2) && (
-                          <p className="text-xs text-[#b9b9c2]">
+                          <p className="text-xs text-muted">
                             Tabulators:{" "}
-                            {[committee.tabulator1, committee.tabulator2]
-                              .filter(Boolean)
-                              .map(personName)
-                              .join(", ")}
+                            {[committee.tabulator1, committee.tabulator2].filter(Boolean).map(personName).join(", ")}
                           </p>
                         )}
                         {committee.external?.name && (
-                          <p className="text-xs text-[#b9b9c2]">
+                          <p className="text-xs text-muted">
                             External: {committee.external.name}
-                            {committee.external.institution
-                              ? ` (${committee.external.institution})`
-                              : ""}
+                            {committee.external.institution ? ` (${committee.external.institution})` : ""}
                           </p>
                         )}
                       </Card>

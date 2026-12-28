@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
-import { EmptyNote, ErrorBanner, inputClass, primaryButtonClass, serverError } from "../chairman/ui.jsx";
+import { ErrorBanner, Loading, Notice, PageIntro, inputClass, primaryButtonClass, serverError } from "../ui/index.jsx";
 
 const UNIT_LABELS = { person: "per person", course: "per course", student: "per student", exam: "per exam" };
 
@@ -51,49 +51,51 @@ export default function RatesPanel() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold">Payment rates</h1>
-      <p className="mb-6 mt-1 text-[15px] text-[#b9b9c2]">
+    <div className="max-w-3xl">
+      <PageIntro>
         What each examination duty pays. Leave a rate empty if it is not decided. Enter 0 if the duty is unpaid.
-      </p>
+      </PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {rows ? (
-        <form onSubmit={submit} className="max-w-3xl">
-          {rows.map((row) => (
-            <div key={row.duty} className="mb-3 grid items-center gap-3 sm:grid-cols-3">
-              <label htmlFor={`rate-${row.duty}`} className="font-semibold">
-                {row.label}
-              </label>
-              <input
-                id={`rate-${row.duty}`}
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Not set"
-                value={row.rate}
-                onChange={set(row.duty, "rate")}
-                className={inputClass}
-              />
-              <select aria-label={`Unit for ${row.label}`} value={row.unit} onChange={set(row.duty, "unit")} className={inputClass}>
-                {row.units.map((unit) => (
-                  <option key={unit} value={unit}>
-                    BDT {UNIT_LABELS[unit]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-          <button type="submit" disabled={busy} className={`${primaryButtonClass} mt-3`}>
+        <form onSubmit={submit}>
+          <div className="mb-5 divide-y divide-line rounded-lg border border-line bg-surface">
+            {rows.map((row) => (
+              <div key={row.duty} className="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_9rem_12rem] sm:gap-4">
+                <label htmlFor={`rate-${row.duty}`} className="text-sm font-semibold">
+                  {row.label}
+                </label>
+                <input
+                  id={`rate-${row.duty}`}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="Not set"
+                  value={row.rate}
+                  onChange={set(row.duty, "rate")}
+                  className={inputClass}
+                />
+                <select
+                  aria-label={`Unit for ${row.label}`}
+                  value={row.unit}
+                  onChange={set(row.duty, "unit")}
+                  className={inputClass}
+                >
+                  {row.units.map((unit) => (
+                    <option key={unit} value={unit}>
+                      BDT {UNIT_LABELS[unit]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+          <Notice>{notice}</Notice>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
             {busy ? "Saving…" : "Save rates"}
           </button>
-          {notice && (
-            <p role="status" className="mt-3 text-sm text-[#b7ecc6]">
-              {notice}
-            </p>
-          )}
         </form>
       ) : (
-        !error && <EmptyNote>Loading rates…</EmptyNote>
+        !error && <Loading>Loading rates…</Loading>
       )}
     </div>
   );

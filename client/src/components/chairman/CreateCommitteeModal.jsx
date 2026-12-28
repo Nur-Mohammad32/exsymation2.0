@@ -10,7 +10,7 @@ const ROLES = [
 ];
 
 const inputClass =
-  "w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-3 text-[15px] text-[#f2f2f4] placeholder:text-[#8f8f9b]";
+  "w-full rounded-md border border-line-strong bg-sunken px-4 py-3 text-[15px] text-ink ";
 
 function toIso(value, endOfDay) {
   if (!value) return null;
@@ -209,16 +209,16 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-committee-title"
-        className="relative flex max-h-[92vh] w-full max-w-[620px] flex-col overflow-y-auto rounded-2xl border border-[#45454e] bg-[#2e2e35] text-[#f2f2f4] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+        className="relative flex max-h-[92vh] w-full max-w-[620px] flex-col overflow-y-auto rounded-lg border border-line bg-surface text-ink shadow-xl"
       >
-        <header className="border-b border-[#45454e] px-6 py-5">
+        <header className="border-b border-line px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">New committee</p>
+              <p className="text-xs uppercase tracking-wide text-muted">New committee</p>
               <h2 id="create-committee-title" className="mt-1 text-2xl font-bold">
                 Create examination committee
               </h2>
-              <p className="mt-1 text-sm text-[#b9b9c2]">
+              <p className="mt-1 text-sm text-muted">
                 Choose an eligible chairman, two members, and a two-semester term (1 &amp; 2,
                 3 &amp; 4, 5 &amp; 6, …) for the batch.
               </p>
@@ -227,7 +227,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="shrink-0 rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold text-[#f2f2f4] disabled:opacity-50"
+              className="shrink-0 rounded-md border border-line-strong px-4 py-2 text-sm font-semibold text-ink disabled:opacity-50"
             >
               Close
             </button>
@@ -236,15 +236,15 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
 
         <form onSubmit={onSubmit} className="flex flex-col gap-4 px-6 py-6">
           {loadError ? (
-            <div className="rounded-xl border border-[#7a3b40] bg-[#3a2a2c] px-4 py-3 text-sm text-[#ffd9dc]">
+            <div className="rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               {loadError}
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-[#45454e] bg-[#34333c] px-4 py-3">
-            <p className="text-xs uppercase tracking-wide text-[#8f8f9b]">Committee identifier</p>
+          <div className="rounded-md border border-line bg-sunken px-4 py-3">
+            <p className="text-xs uppercase tracking-wide text-muted">Committee identifier</p>
             <p className="mt-1 font-semibold">{loading ? "Loading…" : identifier}</p>
-            <p className="mt-1 text-xs text-[#8f8f9b]">
+            <p className="mt-1 text-xs text-muted">
               The committee is tied to this batch for one fixed two-semester term. Only teachers
               eligible for this batch appear in the dropdowns.
             </p>
@@ -306,7 +306,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
             </div>
             <div>
               <label htmlFor="cc-end" className="mb-2 block text-sm font-semibold">
-                End date <span className="text-xs text-[#8f8f9b]">(optional)</span>
+                End date <span className="text-xs text-muted">(optional)</span>
               </label>
               <input
                 id="cc-end"
@@ -346,26 +346,26 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
           </div>
 
           {selectedIds.length > 0 && !distinct ? (
-            <p className="text-sm text-[#ffd9dc]">
+            <p className="text-sm text-danger-ink">
               The chairman and the two members must be three different teachers.
             </p>
           ) : null}
 
           {startDate && !datesValid ? (
-            <p className="text-sm text-[#ffd9dc]">
+            <p className="text-sm text-danger-ink">
               The formation date must be before the end date.
             </p>
           ) : null}
 
           {!eligibleLoading && batchId && eligible.length === 0 ? (
-            <p className="text-sm text-[#ffd9dc]">
+            <p className="text-sm text-danger-ink">
               No eligible chairman remains for {batch?.batch}. Every active teacher has already
               chaired a committee for this batch.
             </p>
           ) : null}
 
           {overlapping ? (
-            <p className="text-sm text-[#ffd9dc]">
+            <p className="text-sm text-danger-ink">
               An active committee already covers {batch?.batch} · Semesters {semester} &amp;{" "}
               {Number(semester) + 1} for these dates. Choose a different semester term or date
               range.
@@ -373,7 +373,7 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
           ) : null}
 
           {error ? (
-            <p role="alert" className="rounded-xl border border-[#7a3b40] bg-[#3a2a2c] px-4 py-3 text-sm text-[#ffd9dc]">
+            <p role="alert" className="rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
               {error}
             </p>
           ) : null}
@@ -383,14 +383,14 @@ export default function CreateCommitteeModal({ onClose, onCreated }) {
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-xl border border-[#55555f] px-5 py-3 text-sm font-semibold text-[#f2f2f4] disabled:opacity-50"
+              className="rounded-md border border-line-strong px-5 py-3 text-sm font-semibold text-ink disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!canSubmit}
-              className="rounded-xl bg-[#f2f2f4] px-5 py-3 text-sm font-semibold text-[#232329] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md bg-accent px-5 py-3 text-sm font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? "Creating…" : "Create committee"}
             </button>

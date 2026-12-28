@@ -1,95 +1,71 @@
-import { useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 
 import { useAdminAuth } from "../auth/AdminAuthContext.jsx";
-import TeachersPanel from "../components/admin/TeachersPanel.jsx";
-import ChairmanPanel from "../components/admin/ChairmanPanel.jsx";
-import CoursesPanel from "../components/admin/CoursesPanel.jsx";
-import CourseTeachersPanel from "../components/admin/CourseTeachersPanel.jsx";
-import RatesPanel from "../components/admin/RatesPanel.jsx";
+import AppShell from "../components/AppShell.jsx";
 import BatchesPanel from "../components/admin/BatchesPanel.jsx";
+import ChairmanPanel from "../components/admin/ChairmanPanel.jsx";
 import ChangePasswordPanel from "../components/admin/ChangePasswordPanel.jsx";
+import CourseTeachersPanel from "../components/admin/CourseTeachersPanel.jsx";
+import CoursesPanel from "../components/admin/CoursesPanel.jsx";
+import OverviewPanel from "../components/admin/OverviewPanel.jsx";
+import RatesPanel from "../components/admin/RatesPanel.jsx";
+import TeachersPanel from "../components/admin/TeachersPanel.jsx";
 
-const NAV = [
-  { key: "dashboard", label: "Dashboard" },
-  { key: "teachers", label: "Teachers" },
-  { key: "chairman", label: "Chairman" },
-  { key: "courses", label: "Courses" },
-  { key: "batches", label: "Batches" },
-  { key: "course-teachers", label: "Course teachers" },
-  { key: "rates", label: "Payment rates" },
-  { key: "change-password", label: "Change password" },
+const SECTIONS = [
+  {
+    title: "Admin",
+    note: "Setting up the department",
+    items: [
+      { key: "", label: "Dashboard", icon: "home", Panel: OverviewPanel },
+      { key: "teachers", label: "Teachers", icon: "users", Panel: TeachersPanel },
+      { key: "chairman", label: "Department Chairman", icon: "badge", Panel: ChairmanPanel },
+      { key: "batches", label: "Batches", icon: "layers", Panel: BatchesPanel },
+      { key: "courses", label: "Courses", icon: "book", Panel: CoursesPanel },
+    ],
+  },
+  {
+    title: "Examination",
+    note: "Examiners and payments",
+    items: [
+      {
+        key: "course-teachers",
+        label: "Course teachers (First Examiner)",
+        icon: "clipboard",
+        Panel: CourseTeachersPanel,
+      },
+      { key: "rates", label: "Payment rates", icon: "money", Panel: RatesPanel },
+    ],
+  },
+  {
+    title: "Account",
+    items: [{ key: "change-password", label: "Change password", icon: "lock", Panel: ChangePasswordPanel }],
+  },
 ];
 
 export default function AdminDashboard() {
-  const { adminLogout } = useAdminAuth();
-  const [selected, setSelected] = useState("dashboard");
+  const { admin, adminLogout } = useAdminAuth();
+  const { page = "" } = useParams();
+  const open = SECTIONS.flatMap(({ items }) => items).find((item) => item.key === page);
+  if (!open) return <Navigate to="/admin" replace />;
+  const { Panel } = open;
 
   return (
-    <div className="min-h-screen flex bg-[#232329] text-[#f2f2f4]">
-      <aside className="w-60 shrink-0 border-r border-[#45454e] bg-[#2e2e35] p-4">
-        <div className="mb-6 flex items-center gap-3 px-2 pt-2">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f2f2f4] text-base font-extrabold text-[#232329]">
-            E
-          </span>
-          <span className="text-[15px] font-bold">Exsymation · Admin</span>
-        </div>
-        <nav className="flex flex-col gap-1">
-          {NAV.map((item) => (
-            <button
-              key={item.key}
-              onClick={() => setSelected(item.key)}
-              className={`rounded-xl px-4 py-2.5 text-left text-[15px] font-semibold ${
-                selected === item.key
-                  ? "bg-[#f2f2f4] text-[#232329]"
-                  : "bg-transparent text-[#b9b9c2]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </aside>
-
-      <div className="flex flex-1 flex-col">
-        <header className="border-b border-[#45454e] bg-[#2e2e35]">
-          <div className="flex items-center justify-between px-6 py-4">
-            <span className="text-[15px] font-semibold">Welcome Admin</span>
-            <button
-              onClick={adminLogout}
-              className="rounded-xl bg-[#f2f2f4] px-4 py-2 text-sm font-semibold text-[#232329]"
-            >
-              Logout
-            </button>
-          </div>
-        </header>
-
-        <main className="px-6 py-10">
-          {selected === "teachers" ? (
-            <TeachersPanel />
-          ) : selected === "chairman" ? (
-            <ChairmanPanel />
-          ) : selected === "courses" ? (
-            <CoursesPanel />
-          ) : selected === "batches" ? (
-            <BatchesPanel />
-          ) : selected === "course-teachers" ? (
-            <CourseTeachersPanel />
-          ) : selected === "rates" ? (
-            <RatesPanel />
-          ) : selected === "change-password" ? (
-            <ChangePasswordPanel />
-          ) : (
-            <>
-              <h1 className="mb-2 text-2xl font-bold">
-                {selected === "dashboard"
-                  ? "Admin dashboard"
-                  : NAV.find((item) => item.key === selected)?.label}
-              </h1>
-              <p className="text-[15px] text-[#b9b9c2]">Nothing here yet.</p>
-            </>
-          )}
-        </main>
-      </div>
-    </div>
+    <AppShell
+      sections={SECTIONS.map((section) => ({
+        ...section,
+        items: section.items.map(({ key, label, icon }) => ({
+          to: key ? `/admin/${key}` : "/admin",
+          label,
+          icon,
+          active: key === page,
+        })),
+      }))}
+      title={open.label}
+      role="Admin"
+      name={admin?.username || "Admin"}
+      onLogout={adminLogout}
+    >
+      <Panel />
+    </AppShell>
   );
 }

@@ -1,6 +1,23 @@
 import { useEffect, useState } from "react";
 
-import api, { setAdminAccessToken } from "../../api/client.js";
+import api from "../../api/client.js";
+import {
+  Badge,
+  DataTable,
+  DialogActions,
+  ErrorBanner,
+  Field,
+  Icon,
+  Loading,
+  Modal,
+  PageIntro,
+  dangerGhostButtonClass,
+  ghostButtonClass,
+  inputClass,
+  primaryButtonClass,
+  serverError,
+} from "../ui/index.jsx";
+import PasswordDialog from "./PasswordDialog.jsx";
 
 // Backend list returns id + name/email/phone/status (no createdAt),
 // so ObjectId order is used as the joining-date proxy:
@@ -17,13 +34,6 @@ function sortTeachers(teachers, chairmanId) {
   });
 }
 
-function serverError(err, fallback) {
-  const details = err.response?.data?.details?.fieldErrors;
-  const firstDetail =
-    (details && Object.values(details).flat()[0]) || null;
-  return firstDetail || err.response?.data?.error || fallback;
-}
-
 export default function TeachersPanel() {
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,9 +41,7 @@ export default function TeachersPanel() {
   const [showCreate, setShowCreate] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
-  const [chairmanId, setChairmanId] = useState(
-    () => sessionStorage.getItem("chairmanTeacherId") || null
-  );
+  const [chairmanId, setChairmanId] = useState(() => sessionStorage.getItem("chairmanTeacherId") || null);
 
   async function load() {
     setLoading(true);
@@ -69,7 +77,7 @@ export default function TeachersPanel() {
 
   // Backend has no hard-delete (deactivate only by design) and no
   // password-verify endpoint — deletion runs only after re-verifying the
-  // admin password via VerifyDeleteModal below.
+  // admin password via PasswordDialog.
   function handleDeleted(id) {
     setTeachers((prev) => prev.filter((t) => t.id !== id));
   }
@@ -91,75 +99,91 @@ export default function TeachersPanel() {
     }, 1500);
   }
 
+  const columns = [
+    {
+      key: "name",
+      title: "Name",
+      sort: (row) => row.name,
+      render: (row) => (
+        <span className="flex flex-wrap items-center gap-2 font-semibold">
+          {row.name}
+          {chairmanId && row.id === chairmanId && <Badge tone="info">Department Chairman</Badge>}
+        </span>
+      ),
+    },
+    {
+      key: "email",
+      title: "Email",
+      sort: (row) => row.email,
+      render: (row) => <span className="break-all">{row.email}</span>,
+    },
+    { key: "phone", title: "Phone", render: (row) => row.phone || "—" },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <div className="flex flex-wrap gap-2 md:justify-end">
+          <button type="button" onClick={() => handleCopyEmail(row.id, row.email)} className={ghostButtonClass}>
+            {copiedId === row.id ? "Copied" : "Copy email"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingDelete({ id: row.id, name: row.name })}
+            className={dangerGhostButtonClass}
+          >
+            Deactivate
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Teachers</h1>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="rounded-xl bg-[#f2f2f4] px-4 py-2.5 text-sm font-semibold text-[#232329]"
-        >
-          Create teacher profile
-        </button>
-      </div>
+      <PageIntro
+        action={
+          <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+            <Icon name="plus" />
+            Create teacher profile
+          </button>
+        }
+      >
+        Teachers with an active account. Each one signs in with the email shown here.
+      </PageIntro>
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-          {error}
-        </p>
-      )}
+      <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <p className="text-[15px] text-[#b9b9c2]">Loading teachers…</p>
-      ) : teachers.length === 0 ? (
-        <p className="text-[15px] text-[#b9b9c2]">No teachers found.</p>
+        <Loading>Loading teachers…</Loading>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {teachers.map((t) => (
-            <li
-              key={t.id}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-[#45454e] bg-[#2e2e35] px-5 py-4"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold">
-                  {t.name}
-                  {chairmanId && t.id === chairmanId && (
-                    <span className="font-normal text-[#b9b9c2]"> (chairman)</span>
-                  )}
-                </p>
-                <p className="truncate text-sm text-[#b9b9c2]">{t.email}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  onClick={() => handleCopyEmail(t.id, t.email)}
-                  className="rounded-xl border border-[#55555f] bg-transparent px-4 py-2 text-sm font-semibold text-[#f2f2f4]"
-                >
-                  {copiedId === t.id ? "Copied" : "Copy email"}
-                </button>
-                <button
-                  onClick={() => setPendingDelete({ id: t.id, name: t.name })}
-                  className="rounded-xl border border-[#7a3b40] bg-transparent px-4 py-2 text-sm font-semibold text-[#ffd9dc]"
-                >
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {showCreate && (
-        <CreateTeacherModal
-          onClose={() => setShowCreate(false)}
-          onCreated={load}
+        <DataTable
+          label="Teachers"
+          columns={columns}
+          rows={teachers}
+          rowKey={(row) => row.id}
+          empty="No teachers yet. Create the first teacher profile."
+          searchLabel="Search by name, email or phone"
+          searchText={(row) => `${row.name} ${row.email} ${row.phone || ""}`}
         />
       )}
 
+      {showCreate && <CreateTeacherModal onClose={() => setShowCreate(false)} onCreated={load} />}
+
       {pendingDelete && (
-        <VerifyDeleteModal
-          teacher={pendingDelete}
+        <PasswordDialog
+          danger
+          title="Deactivate this teacher?"
+          note={`${pendingDelete.name} will be signed out everywhere and can no longer sign in. Their past records are kept.`}
+          confirmLabel="Deactivate"
+          failed="Failed to deactivate the teacher"
+          action={() => api.patch(`/api/admin/teachers/${pendingDelete.id}/deactivate`)}
           onClose={() => setPendingDelete(null)}
-          onDeleted={handleDeleted}
+          onDone={() => {
+            handleDeleted(pendingDelete.id);
+            setPendingDelete(null);
+          }}
           onError={setError}
         />
       )}
@@ -208,17 +232,13 @@ function CreateTeacherModal({ onClose, onCreated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={onClose}>
-      <section
-        aria-label="Create teacher profile"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-      >
-        <h2 className="mb-2 text-2xl font-bold">Create teacher profile</h2>
-        <p className="mb-[26px] text-[15px] text-[#b9b9c2]">The teacher must change this password on first sign in.</p>
-
-        <form onSubmit={onSubmit} noValidate>
-          <label className="mb-2 block text-sm font-semibold" htmlFor="t-name">Name</label>
+    <Modal
+      title="Create teacher profile"
+      subtitle="The teacher must change this password on first sign in."
+      onClose={onClose}
+    >
+      <form onSubmit={onSubmit} noValidate>
+        <Field id="t-name" label="Name" required>
           <input
             id="t-name"
             type="text"
@@ -227,10 +247,10 @@ function CreateTeacherModal({ onClose, onCreated }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="t-email">Email</label>
+        </Field>
+        <Field id="t-email" label="Email" required>
           <input
             id="t-email"
             type="email"
@@ -239,10 +259,10 @@ function CreateTeacherModal({ onClose, onCreated }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="t-phone">Phone (optional)</label>
+        </Field>
+        <Field id="t-phone" label="Phone">
           <input
             id="t-phone"
             type="text"
@@ -250,158 +270,29 @@ function CreateTeacherModal({ onClose, onCreated }) {
             autoComplete="off"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="t-pass">Temporary password</label>
+        </Field>
+        <Field id="t-pass" label="Temporary password" required hint="At least 8 characters. Give it to the teacher.">
           <input
             id="t-pass"
             type="text"
-            placeholder="Minimum 8 characters"
+            placeholder="Temporary password"
             autoComplete="off"
+            aria-describedby="t-pass-hint"
             value={tempPassword}
             onChange={(e) => setTempPassword(e.target.value)}
             required
-            className="mb-6 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
+            className={inputClass}
           />
-
-          {error && (
-            <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-              {error}
-            </p>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-[#f2f2f4] p-[15px] text-base font-semibold text-[#232329] disabled:opacity-60"
-            >
-              {busy ? "Creating…" : "Create"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-// Delete requires the admin's own password. The backend exposes no
-// verify-only endpoint, so verification re-uses POST /api/admin/login
-// (wrong password => 401, same as the login page). On success the fresh
-// access token is adopted, then the teacher is deactivated.
-function VerifyDeleteModal({ teacher, onClose, onDeleted, onError }) {
-  const storedUsername = sessionStorage.getItem("adminUsername") || "";
-  const [username, setUsername] = useState(storedUsername);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function onSubmit(e) {
-    e.preventDefault();
-    setError("");
-    if (!username.trim()) {
-      setError("Enter your admin username.");
-      return;
-    }
-    if (!password) {
-      setError("Enter your password to confirm.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const { data } = await api.post("/api/admin/login", {
-        username: username.trim().toLowerCase(),
-        password,
-      });
-      setAdminAccessToken(data.accessToken);
-      await api.patch(`/api/admin/teachers/${teacher.id}/deactivate`);
-      onDeleted(teacher.id);
-      onClose();
-    } catch (err) {
-      if (err.response?.status === 401) {
-        setError("Incorrect admin password.");
-      } else {
-        const msg = serverError(err, "Failed to delete teacher");
-        setError(msg);
-        if (err.config?.url?.includes("/deactivate")) onError(msg);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={onClose}>
-      <section
-        aria-label="Confirm teacher deletion"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 pb-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-      >
-        <h2 className="mb-2 text-2xl font-bold">Delete teacher?</h2>
-        <p className="mb-[26px] text-[15px] text-[#b9b9c2]">
-          {teacher.name} will be deactivated and signed out everywhere. Enter your admin password to confirm.
-        </p>
-
-        <form onSubmit={onSubmit} noValidate>
-          {!storedUsername && (
-            <>
-              <label className="mb-2 block text-sm font-semibold" htmlFor="v-user">Admin username</label>
-              <input
-                id="v-user"
-                type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                className="mb-5 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-              />
-            </>
-          )}
-
-          <label className="mb-2 block text-sm font-semibold" htmlFor="v-pass">Your password</label>
-          <input
-            id="v-pass"
-            type="password"
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="mb-6 w-full rounded-xl border border-[#55555f] bg-[#34333c] px-4 py-[14px] text-[15px] outline-none placeholder:text-[#8f8f9a] focus:border-[#8f8f9a]"
-          />
-
-          {error && (
-            <p role="alert" className="mb-4 rounded-[10px] border border-[#7a3b40] bg-[#4a2b2e] px-3 py-2.5 text-sm text-[#ffd9dc]">
-              {error}
-            </p>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-xl border border-[#55555f] bg-transparent p-[15px] text-base font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl border border-[#7a3b40] bg-transparent p-[15px] text-base font-semibold text-[#ffd9dc] disabled:opacity-60"
-            >
-              {busy ? "Verifying…" : "Delete"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+        </Field>
+        <ErrorBanner>{error}</ErrorBanner>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy ? "Creating…" : "Create teacher"}
+          </button>
+        </DialogActions>
+      </form>
+    </Modal>
   );
 }

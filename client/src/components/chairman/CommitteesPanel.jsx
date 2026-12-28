@@ -3,12 +3,19 @@ import { useEffect, useState } from "react";
 import api from "../../api/client.js";
 import {
   Badge,
+  ConfirmDialog,
+  DataTable,
   DetailRow,
+  DialogActions,
   Drawer,
-  EmptyNote,
   ErrorBanner,
+  Field,
+  Icon,
+  Loading,
   Modal,
+  PageIntro,
   Section,
+  dangerGhostButtonClass,
   formatDate,
   ghostButtonClass,
   inputClass,
@@ -17,7 +24,7 @@ import {
   serverError,
   statusTone,
   toDateInput,
-} from "./ui.jsx";
+} from "../ui/index.jsx";
 import { START_SEMESTERS, startOfTerm, termLabel } from "./semesterTerms.js";
 
 const STATUS_ACTIONS = {
@@ -139,31 +146,100 @@ export default function CommitteesPanel() {
     }
   }
 
+  const pendingAction =
+    pendingStatus &&
+    STATUS_ACTIONS[pendingStatus.committee.status].find((action) => action.status === pendingStatus.status);
+
   async function afterSave() {
     setForm(null);
     setViewing(null);
     await loadCommittees();
   }
 
+  const columns = [
+    {
+      key: "committee",
+      title: "Committee",
+      sort: (row) => `${row.session?.session} ${row.session?.batch} ${row.semester}`,
+      render: (row) => (
+        <>
+          <span className="block font-semibold">
+            {row.session?.session || "Session"} · {row.session?.batch || "Batch"}
+          </span>
+          <span className="text-muted">{termLabel(row.semester)}</span>
+        </>
+      ),
+    },
+    {
+      key: "chairman",
+      title: "Chairman",
+      sort: (row) => teacherName(row.chairman),
+      render: (row) => teacherName(row.chairman),
+    },
+    {
+      key: "members",
+      title: "Members",
+      render: (row) => (
+        <>
+          {teacherName(row.member1)}, {teacherName(row.member2)}
+          {row.external?.name && <span className="block text-muted">External: {row.external.name}</span>}
+        </>
+      ),
+    },
+    {
+      key: "duration",
+      title: "Duration",
+      sort: (row) => row.start,
+      render: (row) => `${formatDate(row.start)} – ${formatDate(row.end)}`,
+    },
+    {
+      key: "status",
+      title: "Status",
+      sort: (row) => row.status,
+      render: (row) => <Badge tone={statusTone(row.status)}>{row.status}</Badge>,
+    },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <div className="flex gap-2 md:justify-end">
+          <button type="button" onClick={() => setViewing(row)} className={ghostButtonClass}>
+            View
+          </button>
+          {row.status === "active" && (
+            <button
+              type="button"
+              onClick={() => setForm({ mode: "edit", committee: row })}
+              className={ghostButtonClass}
+            >
+              Edit
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Exam committees</h1>
-          <p className="mt-1 text-[15px] text-[#b9b9c2]">
-            Create, inspect, update, and close examination committees.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setForm({ mode: "create", committee: null })}
-          className={primaryButtonClass}
-        >
-          Create committee
-        </button>
-      </div>
+      <PageIntro
+        action={
+          <button
+            type="button"
+            onClick={() => setForm({ mode: "create", committee: null })}
+            className={primaryButtonClass}
+          >
+            <Icon name="plus" />
+            Create committee
+          </button>
+        }
+      >
+        Create exam committees, change their members, and close them when the work is done.
+      </PageIntro>
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <div>
           <label className={labelClass} htmlFor="filter-session">
             Session
@@ -221,76 +297,15 @@ export default function CommitteesPanel() {
       <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <EmptyNote>Loading committees…</EmptyNote>
-      ) : committees.length === 0 ? (
-        <EmptyNote>No committees match the current filters.</EmptyNote>
+        <Loading>Loading committees…</Loading>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-[15px]">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                <th className="px-5 py-3 font-semibold">COMMITTEE</th>
-                <th className="px-5 py-3 font-semibold">CHAIRMAN</th>
-                <th className="px-5 py-3 font-semibold">MEMBERS</th>
-                <th className="px-5 py-3 font-semibold">DURATION</th>
-                <th className="px-5 py-3 font-semibold">STATUS</th>
-                <th className="px-5 py-3 font-semibold">ACTIONS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {committees.map((committee) => (
-                <tr key={committee._id} className="border-b border-[#45454e] last:border-0 align-top">
-                  <td className="px-5 py-3">
-                    <button
-                      type="button"
-                      onClick={() => setViewing(committee)}
-                      className="text-left font-semibold underline-offset-4 hover:underline"
-                    >
-                      {committee.session?.session || "Session"} ·{" "}
-                      {committee.session?.batch || "Batch"}
-                    </button>
-                    <p className="text-xs text-[#8f8f9a]">{termLabel(committee.semester)}</p>
-                  </td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">{teacherName(committee.chairman)}</td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">
-                    {teacherName(committee.member1)}, {teacherName(committee.member2)}
-                    {committee.external?.name && (
-                      <p className="text-xs text-[#8f8f9a]">
-                        External: {committee.external.name}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">
-                    {formatDate(committee.start)} – {formatDate(committee.end)}
-                  </td>
-                  <td className="px-5 py-3">
-                    <Badge tone={statusTone(committee.status)}>{committee.status}</Badge>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setViewing(committee)}
-                        className="rounded-xl border border-[#55555f] px-3 py-1.5 text-sm font-semibold"
-                      >
-                        View
-                      </button>
-                      {committee.status === "active" && (
-                        <button
-                          type="button"
-                          onClick={() => setForm({ mode: "edit", committee })}
-                          className="rounded-xl border border-[#55555f] px-3 py-1.5 text-sm font-semibold"
-                        >
-                          Edit
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Exam committees"
+          columns={columns}
+          rows={committees}
+          rowKey={(row) => row._id}
+          empty="No committees match the current filters."
+        />
       )}
 
       {viewing && (
@@ -314,33 +329,21 @@ export default function CommitteesPanel() {
       )}
 
       {pendingStatus && (
-        <Modal
-          title={`${
-            STATUS_ACTIONS[pendingStatus.committee.status].find(
-              (action) => action.status === pendingStatus.status
-            )?.label
-          }?`}
+        <ConfirmDialog
+          title={`${pendingAction.label}?`}
           subtitle={`${pendingStatus.committee.session?.session || "Session"} · ${
             pendingStatus.committee.session?.batch || "Batch"
           } · ${termLabel(pendingStatus.committee.semester)}`}
+          danger={pendingStatus.status === "inactive"}
+          confirmLabel={pendingAction.label}
+          busyLabel="Saving…"
+          busy={savingStatus}
+          error={statusError}
+          onConfirm={confirmStatus}
           onClose={() => setPendingStatus(null)}
         >
-          <p className="mb-5 text-[15px] text-[#b9b9c2]">{STATUS_NOTES[pendingStatus.status]}</p>
-          <ErrorBanner>{statusError}</ErrorBanner>
-          <div className="flex gap-3">
-            <button type="button" onClick={() => setPendingStatus(null)} className={ghostButtonClass}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={confirmStatus}
-              disabled={savingStatus}
-              className={primaryButtonClass}
-            >
-              {savingStatus ? "Saving…" : "Confirm"}
-            </button>
-          </div>
-        </Modal>
+          {STATUS_NOTES[pendingStatus.status]}
+        </ConfirmDialog>
       )}
     </div>
   );
@@ -349,9 +352,7 @@ export default function CommitteesPanel() {
 function CommitteeDetail({ committee, onClose, onEdit, onStatus }) {
   return (
     <Drawer
-      title={`${committee.session?.session || "Session"} · ${
-        committee.session?.batch || "Batch"
-      }`}
+      title={`${committee.session?.session || "Session"} · ${committee.session?.batch || "Batch"}`}
       subtitle={termLabel(committee.semester)}
       onClose={onClose}
     >
@@ -367,7 +368,7 @@ function CommitteeDetail({ committee, onClose, onEdit, onStatus }) {
             key={action.status}
             type="button"
             onClick={() => onStatus(action.status)}
-            className={ghostButtonClass}
+            className={action.status === "inactive" ? dangerGhostButtonClass : ghostButtonClass}
           >
             {action.label}
           </button>
@@ -402,49 +403,24 @@ function CommitteeDetail({ committee, onClose, onEdit, onStatus }) {
   );
 }
 
-function CommitteeForm({
-  mode,
-  committee,
-  batches,
-  teachers,
-  onClose,
-  onSaved,
-}) {
+function CommitteeForm({ mode, committee, batches, teachers, onClose, onSaved }) {
   const isEdit = mode === "edit";
   const initialChairman = isEdit ? teacherId(committee.chairman) : "";
 
-  const [session, setSession] = useState(
-    isEdit ? teacherId(committee.session) : ""
-  );
+  const [session, setSession] = useState(isEdit ? teacherId(committee.session) : "");
   const [chairman, setChairman] = useState(initialChairman);
   const [eligibleChairmen, setEligibleChairmen] = useState([]);
   const [chairmenLoading, setChairmenLoading] = useState(false);
   // Teachers who are not on another active committee. null until loaded.
   const [freeIds, setFreeIds] = useState(null);
-  const [semester, setSemester] = useState(
-    isEdit ? (startOfTerm(committee.semester) ?? 1) : 1
-  );
-  const [start, setStart] = useState(
-    isEdit ? toDateInput(committee.start) : todayInput()
-  );
-  const [end, setEnd] = useState(
-    isEdit ? toDateInput(committee.end) : plusDaysInput(30)
-  );
-  const [member1, setMember1] = useState(
-    isEdit ? teacherId(committee.member1) : ""
-  );
-  const [member2, setMember2] = useState(
-    isEdit ? teacherId(committee.member2) : ""
-  );
-  const [externalName, setExternalName] = useState(
-    isEdit ? committee.external?.name || "" : ""
-  );
-  const [externalInstitution, setExternalInstitution] = useState(
-    isEdit ? committee.external?.institution || "" : ""
-  );
-  const [externalPhone, setExternalPhone] = useState(
-    isEdit ? committee.external?.phone || "" : ""
-  );
+  const [semester, setSemester] = useState(isEdit ? (startOfTerm(committee.semester) ?? 1) : 1);
+  const [start, setStart] = useState(isEdit ? toDateInput(committee.start) : todayInput());
+  const [end, setEnd] = useState(isEdit ? toDateInput(committee.end) : plusDaysInput(30));
+  const [member1, setMember1] = useState(isEdit ? teacherId(committee.member1) : "");
+  const [member2, setMember2] = useState(isEdit ? teacherId(committee.member2) : "");
+  const [externalName, setExternalName] = useState(isEdit ? committee.external?.name || "" : "");
+  const [externalInstitution, setExternalInstitution] = useState(isEdit ? committee.external?.institution || "" : "");
+  const [externalPhone, setExternalPhone] = useState(isEdit ? committee.external?.phone || "" : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -498,7 +474,7 @@ function CommitteeForm({
   const candidates = teachers.filter(
     (teacher) =>
       teacher.id !== chairman &&
-      (!freeIds || freeIds.has(teacher.id) || teacher.id === member1 || teacher.id === member2)
+      (!freeIds || freeIds.has(teacher.id) || teacher.id === member1 || teacher.id === member2),
   );
 
   function optionsFor(excludeIds) {
@@ -509,10 +485,7 @@ function CommitteeForm({
     if (!session) return "Select a session/batch.";
     if (chairmenLoading) return "Loading eligible chairmen…";
     if (!chairman) return "Select an eligible Exam Committee Chairman.";
-    if (
-      !eligibleChairmen.some((teacher) => teacher.id === chairman) &&
-      !(isEdit && chairman === initialChairman)
-    ) {
+    if (!eligibleChairmen.some((teacher) => teacher.id === chairman) && !(isEdit && chairman === initialChairman)) {
       return "The selected teacher is not eligible to chair a committee for this batch.";
     }
     if (!START_SEMESTERS.includes(Number(semester))) {
@@ -572,53 +545,12 @@ function CommitteeForm({
     <Modal
       wide
       title={isEdit ? "Edit exam committee" : "Create exam committee"}
-      subtitle={
-        isEdit
-          ? "Update the committee members or schedule."
-          : "Appoint members and define the committee term."
-      }
+      subtitle={isEdit ? "Update the committee members or schedule." : "Appoint members and define the committee term."}
       onClose={onClose}
     >
       <form onSubmit={onSubmit} noValidate>
-        <div className="mb-4">
-          <label className={labelClass} htmlFor="cm-chairman">
-            Exam Committee Chairman
-          </label>
-          <select
-            id="cm-chairman"
-            value={chairman}
-            onChange={(event) => setChairman(event.target.value)}
-            className={inputClass}
-            required
-            disabled={chairmenLoading}
-          >
-            <option value="">
-              {chairmenLoading ? "Loading eligible teachers…" : "Select an eligible teacher…"}
-            </option>
-            {chairmanOptions.map((option) => (
-              <option key={option.id} value={option.id} disabled={option.disabled}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <p className="mt-2 text-xs text-[#8f8f9a]">
-            Only eligible teachers are listed. A teacher can chair a batch only once and can be
-            on only one active committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
-            {Number(semester) + 1}).
-          </p>
-          {!chairmenLoading && session && eligibleChairmen.length === 0 && (
-            <p className="mt-2 text-sm text-[#ffd9dc]">
-              No eligible chairman remains. Every active teacher has already chaired this batch
-              or is on another active committee.
-            </p>
-          )}
-        </div>
-
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={labelClass} htmlFor="cm-session">
-              Session / batch
-            </label>
+          <Field id="cm-session" label="Session / batch" required className="">
             <select
               id="cm-session"
               value={session}
@@ -633,11 +565,8 @@ function CommitteeForm({
                 </option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-semester">
-              Semester term
-            </label>
+          </Field>
+          <Field id="cm-semester" label="Semester term" required className="">
             <select
               id="cm-semester"
               value={semester}
@@ -650,11 +579,8 @@ function CommitteeForm({
                 </option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-start">
-              Start date
-            </label>
+          </Field>
+          <Field id="cm-start" label="Start date" required className="">
             <input
               id="cm-start"
               type="date"
@@ -663,11 +589,8 @@ function CommitteeForm({
               className={inputClass}
               required
             />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-end">
-              End date
-            </label>
+          </Field>
+          <Field id="cm-end" label="End date" required className="">
             <input
               id="cm-end"
               type="date"
@@ -676,17 +599,54 @@ function CommitteeForm({
               className={inputClass}
               required
             />
-          </div>
+          </Field>
         </div>
 
-        <h3 className="mb-3 mt-6 text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
-          Teacher members
-        </h3>
+        <div className="mt-4">
+          <label className={labelClass} htmlFor="cm-chairman">
+            Exam Committee Chairman
+            <span className="text-danger-ink" title="Required">
+              {" "}
+              *
+            </span>
+          </label>
+          <select
+            id="cm-chairman"
+            value={chairman}
+            onChange={(event) => setChairman(event.target.value)}
+            className={inputClass}
+            required
+            disabled={chairmenLoading}
+          >
+            <option value="">
+              {chairmenLoading
+                ? "Loading eligible teachers…"
+                : session
+                  ? "Select an eligible teacher…"
+                  : "Select the session / batch first"}
+            </option>
+            {chairmanOptions.map((option) => (
+              <option key={option.id} value={option.id} disabled={option.disabled}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-2 text-xs text-muted">
+            Only eligible teachers are listed. A teacher can chair a batch only once and can be on only one active
+            committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
+            {Number(semester) + 1}).
+          </p>
+          {!chairmenLoading && session && eligibleChairmen.length === 0 && (
+            <p className="mt-2 text-sm text-warning-ink">
+              No eligible chairman remains. Every active teacher has already chaired this batch or is on another active
+              committee.
+            </p>
+          )}
+        </div>
+
+        <h3 className="mb-3 mt-6 border-t border-line pt-5 text-base font-bold">Teacher members</h3>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={labelClass} htmlFor="cm-member1">
-              Member 1
-            </label>
+          <Field id="cm-member1" label="Member 1" required className="">
             <select
               id="cm-member1"
               value={member1}
@@ -701,11 +661,8 @@ function CommitteeForm({
                 </option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-member2">
-              Member 2
-            </label>
+          </Field>
+          <Field id="cm-member2" label="Member 2" required className="">
             <select
               id="cm-member2"
               value={member2}
@@ -720,17 +677,12 @@ function CommitteeForm({
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
         </div>
 
-        <h3 className="mb-3 mt-6 text-sm font-bold uppercase tracking-wide text-[#b9b9c2]">
-          External member
-        </h3>
+        <h3 className="mb-3 mt-6 border-t border-line pt-5 text-base font-bold">External member</h3>
         <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className={labelClass} htmlFor="cm-ext-name">
-              Name
-            </label>
+          <Field id="cm-ext-name" label="Name" required className="">
             <input
               id="cm-ext-name"
               type="text"
@@ -739,11 +691,8 @@ function CommitteeForm({
               className={inputClass}
               placeholder="External member name"
             />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-ext-inst">
-              Institution
-            </label>
+          </Field>
+          <Field id="cm-ext-inst" label="Institution" className="">
             <input
               id="cm-ext-inst"
               type="text"
@@ -752,11 +701,8 @@ function CommitteeForm({
               className={inputClass}
               placeholder="Institution"
             />
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="cm-ext-phone">
-              Phone
-            </label>
+          </Field>
+          <Field id="cm-ext-phone" label="Phone" className="">
             <input
               id="cm-ext-phone"
               type="text"
@@ -765,19 +711,18 @@ function CommitteeForm({
               className={inputClass}
               placeholder="Phone number"
             />
-          </div>
+          </Field>
         </div>
 
-        <ErrorBanner>{error}</ErrorBanner>
+        <div className="mt-5">
+          <ErrorBanner>{error}</ErrorBanner>
+        </div>
 
-        <div className="mt-6 flex gap-3">
-          <button type="button" onClick={onClose} className={`${ghostButtonClass} w-full`}>
-            Cancel
-          </button>
-          <button type="submit" disabled={busy} className={`${primaryButtonClass} w-full`}>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
             {busy ? "Saving…" : isEdit ? "Save changes" : "Create committee"}
           </button>
-        </div>
+        </DialogActions>
       </form>
     </Modal>
   );

@@ -9,10 +9,12 @@ import {
   Card,
   EmptyNote,
   ErrorBanner,
+  Loading,
+  PageIntro,
   Section,
   formatDate,
   ghostButtonClass,
-} from "../components/chairman/ui.jsx";
+} from "../components/ui/index.jsx";
 import { academicLevel } from "../components/chairman/semesterTerms.js";
 
 const linkOf = (id) => `/documents?open=${id}`;
@@ -32,9 +34,9 @@ export default function Documents() {
 
   return (
     <div>
-      <p className="mb-6 text-[15px] text-[#b9b9c2]">Documents that name you. Only the teachers in them can see them.</p>
+      <PageIntro>Documents that name you. Only the teachers in them can see them.</PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
-      {!documents && !error && <EmptyNote>Loading…</EmptyNote>}
+      {!documents && !error && <Loading>Loading…</Loading>}
       {documents?.length === 0 && (
         <EmptyNote>Nothing yet. A কার্যবিবরণী appears here when one that names you is sent.</EmptyNote>
       )}
@@ -50,7 +52,7 @@ export default function Documents() {
                   {isNew && <Badge tone="info">New</Badge>}
                   {doc.replaced && <Badge>Replaced</Badge>}
                 </p>
-                <p className="text-sm text-[#b9b9c2]">
+                <p className="text-sm text-muted">
                   {academicLevel(doc.semester)}, Semester {doc.semester} · Version {doc.version} ·{" "}
                   {formatDate(doc.publishedAt)}
                 </p>

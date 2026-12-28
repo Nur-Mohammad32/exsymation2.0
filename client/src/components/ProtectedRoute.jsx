@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext.jsx";
+import { LoadingPage } from "./AuthPage.jsx";
 
 // UI-only visibility guard — the backend is the real enforcement.
 // roles: require ANY of the listed roles (backend requireAnyRole semantics).
@@ -10,11 +11,7 @@ export default function ProtectedRoute({ children, roles }) {
   const location = useLocation();
 
   if (restoring) {
-    return (
-      <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
-        <p className="text-[15px] text-[#b9b9c2]">Loading…</p>
-      </main>
-    );
+    return <LoadingPage />;
   }
 
   if (!isAuthenticated) {
@@ -27,12 +24,10 @@ export default function ProtectedRoute({ children, roles }) {
 
   if (roles && roles.length > 0 && !roles.some((r) => userRoles.includes(r))) {
     return (
-      <div className="flex items-center justify-center p-6 text-[#f2f2f4]">
-        <section className="w-full max-w-[460px] rounded-2xl border border-[#45454e] bg-[#2e2e35] p-10 text-center">
-          <h1 className="mb-2 text-2xl font-bold">Forbidden</h1>
-          <p className="text-[15px] text-[#b9b9c2]">You do not have access to this page.</p>
-        </section>
-      </div>
+      <section className="mx-auto max-w-md rounded-lg border border-line bg-surface p-8 text-center">
+        <h2 className="mb-2 text-lg font-bold">You cannot open this page</h2>
+        <p className="text-[15px] text-muted">Your account does not have permission for it.</p>
+      </section>
     );
   }
 

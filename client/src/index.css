@@ -1,5 +1,128 @@
 @import "tailwindcss";
 
-body {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+/*
+  The design system's colours. Components use these names (bg-surface, text-muted, border-line…)
+  and never a colour value, so both themes stay consistent. Every text colour has a contrast of
+  at least 4.5:1 on the backgrounds it is used on, and field borders at least 3:1.
+*/
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", "Nirmala UI", sans-serif;
+
+  /* Backgrounds: the page, cards and panels, quieter areas inside them, and form fields. */
+  --color-page: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-sunken: #eff1f4;
+  --color-field: #ffffff;
+
+  --color-line: #dfe3e8;
+  --color-line-strong: #c3c9d1;
+  --color-line-field: #838c98;
+
+  --color-ink: #1f2630;
+  --color-muted: #4f5966;
+  --color-faint: #5d6774;
+
+  /* Slate blue: primary buttons, links and the current menu item. */
+  --color-accent: #2f4a6d;
+  --color-accent-hover: #253c5a;
+  --color-on-accent: #ffffff;
+  --color-accent-ink: #2f4a6d;
+  --color-accent-soft: #e6ebf2;
+
+  --color-danger: #a33a3a;
+  --color-danger-hover: #8a2f2f;
+  --color-danger-ink: #94302f;
+  --color-danger-soft: #fbefee;
+  --color-danger-line: #e2bbb8;
+  --color-success-ink: #24603d;
+  --color-success-soft: #ebf4ee;
+  --color-success-line: #b4d3c0;
+  --color-warning-ink: #74490a;
+  --color-warning-soft: #fbf4e3;
+  --color-warning-line: #e1cc9b;
+  --color-info-ink: #2f4a6d;
+  --color-info-soft: #e9eef5;
+  --color-info-line: #b8c6d9;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-page: #171a1f;
+    --color-surface: #1f242b;
+    --color-sunken: #282e37;
+    --color-field: #191d23;
+
+    --color-line: #343b46;
+    --color-line-strong: #4b5462;
+    --color-line-field: #6f7a89;
+
+    --color-ink: #e6e9ed;
+    --color-muted: #b0b8c3;
+    --color-faint: #9ca6b3;
+
+    --color-accent: #4a6a94;
+    --color-accent-hover: #5676a1;
+    --color-on-accent: #ffffff;
+    --color-accent-ink: #a9c1e0;
+    --color-accent-soft: #2b3849;
+
+    --color-danger: #ae4646;
+    --color-danger-hover: #bb5050;
+    --color-danger-ink: #f0b7b5;
+    --color-danger-soft: #382627;
+    --color-danger-line: #6a4040;
+    --color-success-ink: #a8d7ba;
+    --color-success-soft: #203027;
+    --color-success-line: #3c5d49;
+    --color-warning-ink: #e6c88d;
+    --color-warning-soft: #342d1e;
+    --color-warning-line: #62522f;
+    --color-info-ink: #b4cae5;
+    --color-info-soft: #26303d;
+    --color-info-line: #415470;
+  }
+
+  body {
+    background-color: var(--color-page);
+    color: var(--color-ink);
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--color-faint);
+    opacity: 1;
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--color-accent);
+  }
+
+  dialog::backdrop {
+    background-color: rgb(12 15 20 / 0.55);
+  }
+
+  /* The page behind an open dialog does not scroll. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
 }

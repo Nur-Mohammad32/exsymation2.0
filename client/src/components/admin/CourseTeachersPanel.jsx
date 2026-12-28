@@ -2,15 +2,23 @@ import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
 import {
+  Badge,
+  DataTable,
+  DialogActions,
   EmptyNote,
   ErrorBanner,
+  Field,
+  Icon,
+  Loading,
   Modal,
+  Notice,
+  PageIntro,
   ghostButtonClass,
   inputClass,
   labelClass,
   primaryButtonClass,
   serverError,
-} from "../chairman/ui.jsx";
+} from "../ui/index.jsx";
 
 const URL = "/api/admin/course-teachers";
 const MAX_TEACHERS = 4;
@@ -72,17 +80,45 @@ export default function CourseTeachersPanel() {
     }
   }
 
+  const columns = [
+    {
+      key: "course",
+      title: "Course",
+      sort: (row) => row.course.course_code,
+      render: (row) => (
+        <>
+          <p className="font-semibold">{row.course.course_code}</p>
+          <p className="text-muted">{row.course.course_name}</p>
+        </>
+      ),
+    },
+    { key: "type", title: "Type", sort: (row) => row.course.course_type, render: (row) => row.course.course_type },
+    {
+      key: "teacher",
+      title: "Teacher (First Examiner)",
+      render: (row) =>
+        row.teachers.map((teacher) => teacher.name).join(", ") || <Badge tone="warning">Not recorded</Badge>,
+    },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <button type="button" onClick={() => setEditing(row)} className={ghostButtonClass}>
+          {row.teachers.length ? "Change" : "Set teacher"}
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <h1 className="text-2xl font-bold">Course teachers</h1>
-      <p className="mb-6 mt-1 text-[15px] text-[#b9b9c2]">
+      <PageIntro>
         Record who teaches each course. That teacher is the First Examiner in the batch&apos;s examination.
-      </p>
+      </PageIntro>
       <div className="mb-6 grid max-w-xl gap-4 sm:grid-cols-2">
-        <div>
-          <label className={labelClass} htmlFor="ct-batch">
-            Batch
-          </label>
+        <Field id="ct-batch" label="Batch" required className="">
           <select id="ct-batch" value={batch} onChange={chooseBatch} className={inputClass}>
             <option value="">Select a batch…</option>
             {batches.map((item) => (
@@ -91,11 +127,8 @@ export default function CourseTeachersPanel() {
               </option>
             ))}
           </select>
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="ct-semester">
-            Semester
-          </label>
+        </Field>
+        <Field id="ct-semester" label="Semester" required className="">
           <select
             id="ct-semester"
             value={semester}
@@ -108,51 +141,22 @@ export default function CourseTeachersPanel() {
               </option>
             ))}
           </select>
-        </div>
+        </Field>
       </div>
 
       <ErrorBanner>{error}</ErrorBanner>
-      {notice && (
-        <p role="status" className="mb-4 text-sm text-[#b7ecc6]">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
       {!batch && <EmptyNote>Select a batch to see its courses.</EmptyNote>}
-      {batch && !rows && !error && <EmptyNote>Loading courses…</EmptyNote>}
-      {rows?.length === 0 && <EmptyNote>No courses are listed for this semester. Add them under Courses.</EmptyNote>}
-      {rows?.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-[15px]">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                {["COURSE", "TYPE", "TEACHER", ""].map((title) => (
-                  <th key={title} className="px-5 py-3 font-semibold">
-                    {title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.course._id} className="border-b border-[#45454e] last:border-0">
-                  <td className="px-5 py-3">
-                    <p className="font-semibold">{row.course.course_code}</p>
-                    <p className="text-sm text-[#b9b9c2]">{row.course.course_name}</p>
-                  </td>
-                  <td className="px-5 py-3 text-[#b9b9c2]">{row.course.course_type}</td>
-                  <td className="px-5 py-3">
-                    {row.teachers.map((teacher) => teacher.name).join(", ") || "Not recorded"}
-                  </td>
-                  <td className="px-5 py-3">
-                    <button type="button" onClick={() => setEditing(row)} className={ghostButtonClass}>
-                      {row.teachers.length ? "Change" : "Set teacher"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {batch && !rows && !error && <Loading>Loading courses…</Loading>}
+      {rows && (
+        <DataTable
+          label="Course teachers"
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.course._id}
+          pageSize={15}
+          empty="No courses are listed for this semester. Add them under Courses."
+        />
       )}
       {editing && (
         <TeachersForm
@@ -167,9 +171,7 @@ export default function CourseTeachersPanel() {
 }
 
 function TeachersForm({ row, teachers, onClose, onSave }) {
-  const [selected, setSelected] = useState(
-    row.teachers.length ? row.teachers.map((teacher) => teacher._id) : [""]
-  );
+  const [selected, setSelected] = useState(row.teachers.length ? row.teachers.map((teacher) => teacher._id) : [""]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Keeps a teacher who was recorded earlier but is no longer active in the list.
@@ -197,9 +199,7 @@ function TeachersForm({ row, teachers, onClose, onSave }) {
             <select
               id={`ct-${index}`}
               value={value}
-              onChange={(event) =>
-                setSelected(selected.map((item, i) => (i === index ? event.target.value : item)))
-              }
+              onChange={(event) => setSelected(selected.map((item, i) => (i === index ? event.target.value : item)))}
               className={inputClass}
             >
               <option value="">Not recorded</option>
@@ -214,14 +214,17 @@ function TeachersForm({ row, teachers, onClose, onSave }) {
           </div>
         ))}
         {selected.length < MAX_TEACHERS && (
-          <button type="button" onClick={() => setSelected([...selected, ""])} className="mb-4 text-sm underline">
+          <button type="button" onClick={() => setSelected([...selected, ""])} className={`${ghostButtonClass} mb-4`}>
+            <Icon name="plus" />
             Add another teacher of this course
           </button>
         )}
         <ErrorBanner>{error}</ErrorBanner>
-        <button type="submit" disabled={busy} className={primaryButtonClass}>
-          {busy ? "Saving…" : "Save"}
-        </button>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy ? "Saving…" : "Save teacher"}
+          </button>
+        </DialogActions>
       </form>
     </Modal>
   );

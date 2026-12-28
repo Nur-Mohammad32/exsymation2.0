@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./auth/AuthContext.jsx";
 import { AdminAuthProvider, useAdminAuth } from "./auth/AdminAuthContext.jsx";
+import { LoadingPage } from "./components/AuthPage.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import AdminProtectedRoute from "./components/AdminProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
@@ -25,11 +26,7 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 function PublicOnly({ children }) {
   const { isAuthenticated, restoring, mustChangePassword } = useAuth();
   if (restoring) {
-    return (
-      <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
-        <p className="text-[15px] text-[#b9b9c2]">Loading…</p>
-      </main>
-    );
+    return <LoadingPage />;
   }
   if (isAuthenticated) {
     return <Navigate to={mustChangePassword ? "/change-password" : "/"} replace />;
@@ -40,11 +37,7 @@ function PublicOnly({ children }) {
 function AdminPublicOnly({ children }) {
   const { isAdminAuthenticated, restoring } = useAdminAuth();
   if (restoring) {
-    return (
-      <main className="min-h-screen flex items-center justify-center bg-[#232329] p-6 text-[#f2f2f4]">
-        <p className="text-[15px] text-[#b9b9c2]">Loading…</p>
-      </main>
-    );
+    return <LoadingPage />;
   }
   if (isAdminAuthenticated) {
     return <Navigate to="/admin" replace />;
@@ -59,54 +52,54 @@ export default function App() {
     <AuthProvider>
       <AdminAuthProvider>
         <Routes>
-        <Route
-          path="/login"
-          element={
-            <PublicOnly>
-              <Login />
-            </PublicOnly>
-          }
-        />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        {/* One dashboard for every teacher. The API enforces who may do what. */}
-        <Route
-          element={
-            <ProtectedRoute>
-              <TeacherLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route path="/" element={<Landing />} />
-          <Route path="/teacher" element={<Responsibilities />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/documents" element={<Documents />} />
-          <Route path="/bills" element={<Bills />} />
-          <Route path="/change-password" element={<ChangePassword />} />
-          <Route path="/chairman" element={forChairman(<DepartmentOverview />)} />
-          <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />
-          <Route path="/chairman/batches" element={forChairman(<BatchesPanel />)} />
-          <Route path="/chairman/committees" element={forChairman(<CommitteesPanel />)} />
-          <Route path="/committees" element={<CommitteeList />} />
-          <Route path="/committees/:committeeId/:group?/:view?" element={<CommitteePage />} />
-        </Route>
-        <Route
-          path="/admin/login"
-          element={
-            <AdminPublicOnly>
-              <AdminLogin />
-            </AdminPublicOnly>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <AdminProtectedRoute>
-              <AdminDashboard />
-            </AdminProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route
+            path="/login"
+            element={
+              <PublicOnly>
+                <Login />
+              </PublicOnly>
+            }
+          />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          {/* One dashboard for every teacher. The API enforces who may do what. */}
+          <Route
+            element={
+              <ProtectedRoute>
+                <TeacherLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/" element={<Landing />} />
+            <Route path="/teacher" element={<Responsibilities />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/documents" element={<Documents />} />
+            <Route path="/bills" element={<Bills />} />
+            <Route path="/change-password" element={<ChangePassword />} />
+            <Route path="/chairman" element={forChairman(<DepartmentOverview />)} />
+            <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />
+            <Route path="/chairman/batches" element={forChairman(<BatchesPanel />)} />
+            <Route path="/chairman/committees" element={forChairman(<CommitteesPanel />)} />
+            <Route path="/committees" element={<CommitteeList />} />
+            <Route path="/committees/:committeeId/:group?/:view?" element={<CommitteePage />} />
+          </Route>
+          <Route
+            path="/admin/login"
+            element={
+              <AdminPublicOnly>
+                <AdminLogin />
+              </AdminPublicOnly>
+            }
+          />
+          <Route
+            path="/admin/:page?"
+            element={
+              <AdminProtectedRoute>
+                <AdminDashboard />
+              </AdminProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </AdminAuthProvider>
     </AuthProvider>
   );

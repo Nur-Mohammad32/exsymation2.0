@@ -5,16 +5,19 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import {
   Badge,
   Card,
+  ConfirmDialog,
   DetailRow,
-  EmptyNote,
   ErrorBanner,
+  Field,
+  Loading,
+  Notice,
   Section,
+  dangerGhostButtonClass,
   ghostButtonClass,
   inputClass,
-  labelClass,
   primaryButtonClass,
   serverError,
-} from "../components/chairman/ui.jsx";
+} from "../components/ui/index.jsx";
 
 const ROLE_LABELS = {
   teacher: "Teacher",
@@ -32,6 +35,7 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     api
@@ -58,41 +62,35 @@ export default function Profile() {
     }
   }
 
-  if (!profile) return error ? <ErrorBanner>{error}</ErrorBanner> : <EmptyNote>Loading your profile…</EmptyNote>;
+  if (!profile) return error ? <ErrorBanner>{error}</ErrorBanner> : <Loading>Loading your profile…</Loading>;
 
   return (
     <div className="max-w-2xl">
       <ErrorBanner>{error}</ErrorBanner>
-      {notice && (
-        <p role="status" className="mb-4 text-sm text-[#b7ecc6]">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
       <Card className="mb-6">
         {form ? (
           <form onSubmit={submit} className="py-2">
-            <label className={labelClass} htmlFor="profile-name">
-              Name
-            </label>
-            <input
-              id="profile-name"
-              required
-              maxLength={120}
-              value={form.name}
-              onChange={(event) => setForm({ ...form, name: event.target.value })}
-              className={`${inputClass} mb-4`}
-            />
-            <label className={labelClass} htmlFor="profile-phone">
-              Phone
-            </label>
-            <input
-              id="profile-phone"
-              type="tel"
-              maxLength={20}
-              value={form.phone}
-              onChange={(event) => setForm({ ...form, phone: event.target.value })}
-              className={`${inputClass} mb-4`}
-            />
+            <Field id="profile-name" label="Name" required>
+              <input
+                id="profile-name"
+                required
+                maxLength={120}
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field id="profile-phone" label="Phone">
+              <input
+                id="profile-phone"
+                type="tel"
+                maxLength={20}
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                className={inputClass}
+              />
+            </Field>
             <div className="flex gap-3">
               <button type="button" onClick={() => setForm(null)} className={ghostButtonClass}>
                 Cancel
@@ -132,14 +130,24 @@ export default function Profile() {
         )}
       </Card>
       <Section title="Sessions">
-        <button
-          type="button"
-          onClick={logoutAll}
-          className="rounded-xl border border-[#7a3b40] px-4 py-2 text-sm font-semibold text-[#ffd9dc]"
-        >
+        <p className="mb-3 text-sm text-muted">
+          If you signed in on a shared or lost device, you can sign out everywhere at once.
+        </p>
+        <button type="button" onClick={() => setAsking(true)} className={dangerGhostButtonClass}>
           Logout all devices
         </button>
       </Section>
+      {asking && (
+        <ConfirmDialog
+          danger
+          title="Logout all devices?"
+          confirmLabel="Logout everywhere"
+          onConfirm={logoutAll}
+          onClose={() => setAsking(false)}
+        >
+          You will be signed out on every device, including this one, and must sign in again.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

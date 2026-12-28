@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import api from "../api/client.js";
-import { serverError } from "./chairman/ui.jsx";
+import { serverError } from "./ui/index.jsx";
 
 // The কার্যবিবরণী documents sent to the signed-in teacher, each with its own bill, if any.
 export default function useDocuments() {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
-import { EmptyNote, ErrorBanner, primaryButtonClass } from "../chairman/ui.jsx";
+import { ErrorBanner, Loading, primaryButtonClass } from "../ui/index.jsx";
 
 // The PDF needs the access token, so it is fetched here instead of linked to.
 // `revision` makes the preview reload after an edit.
@@ -31,11 +31,11 @@ export default function PdfViewer({ path, revision, filename }) {
   }, [path, revision]);
 
   if (error) return <ErrorBanner>{error}</ErrorBanner>;
-  if (!url) return <EmptyNote>Preparing the PDF…</EmptyNote>;
+  if (!url) return <Loading>Preparing the PDF…</Loading>;
   return (
     <div>
-      <iframe title="PDF preview" src={url} className="mb-3 h-[70vh] w-full rounded-xl border border-[#45454e] bg-white" />
-      <a href={url} download={filename} className={`${primaryButtonClass} inline-block`}>
+      <iframe title="PDF preview" src={url} className="mb-3 h-[70vh] w-full rounded-md border border-line bg-white" />
+      <a href={url} download={filename} className={primaryButtonClass}>
         Download PDF
       </a>
     </div>

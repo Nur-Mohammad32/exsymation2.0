@@ -4,16 +4,21 @@ import api from "../../api/client.js";
 import {
   Badge,
   Card,
+  DataTable,
   DetailRow,
   Drawer,
   EmptyNote,
   ErrorBanner,
+  Loading,
+  PageIntro,
+  SearchInput,
   Section,
   formatDate,
+  ghostButtonClass,
   inputClass,
   serverError,
   statusTone,
-} from "./ui.jsx";
+} from "../ui/index.jsx";
 
 function committeeRole(committee, teacherId) {
   const id = String(teacherId);
@@ -99,130 +104,102 @@ export default function TeachersPanel() {
     setDetailLoading(false);
   }
 
+  const columns = [
+    {
+      key: "name",
+      title: "Teacher",
+      sort: (row) => row.name,
+      render: (row) => (
+        <>
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {row.name}
+            {row.isChairman && <Badge tone="info">Department Chairman</Badge>}
+          </span>
+          <span className="block break-all text-muted">{row.email}</span>
+        </>
+      ),
+    },
+    { key: "phone", title: "Phone", render: (row) => row.phone || "—" },
+    {
+      key: "status",
+      title: "Status",
+      sort: (row) => row.status,
+      render: (row) => <Badge tone={statusTone(row.status)}>{row.status}</Badge>,
+    },
+    {
+      key: "duties",
+      title: "Current duties",
+      sort: (row) => row.committeeCount + row.assignmentCount + row.invigilationCount,
+      render: (row) =>
+        [
+          [row.committeeCount, "committee", "committees"],
+          [row.assignmentCount, "examiner duty", "examiner duties"],
+          [row.invigilationCount, "invigilation", "invigilations"],
+        ]
+          .filter(([count]) => count > 0)
+          .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
+          .join(", ") || <span className="text-muted">No current duties</span>,
+    },
+    {
+      key: "actions",
+      title: "Actions",
+      hideTitle: true,
+      align: "right",
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => openTeacher(row)}
+          aria-label={`View details of ${row.name}`}
+          className={ghostButtonClass}
+        >
+          View details
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Teachers</h1>
-          <p className="mt-1 text-[15px] text-[#b9b9c2]">
-            Review teaching staff, current committee work, and examination duties.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="w-full sm:w-64">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name or email"
-              className={inputClass}
-              aria-label="Search teachers"
-            />
-          </div>
-          <div className="w-full sm:w-40">
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className={inputClass}
-              aria-label="Filter by status"
-            >
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
+      <PageIntro>Review teaching staff, current committee work, and examination duties.</PageIntro>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <SearchInput label="Search by name or email" value={query} onChange={setQuery} />
+        <div className="w-full sm:w-44">
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+            className={inputClass}
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
         </div>
       </div>
 
       <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
-        <EmptyNote>Loading teachers…</EmptyNote>
-      ) : teachers.length === 0 ? (
-        <EmptyNote>No teachers match the current filters.</EmptyNote>
+        <Loading>Loading teachers…</Loading>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#45454e]">
-          <table className="w-full text-left text-[15px]">
-            <thead>
-              <tr className="border-b border-[#45454e] bg-[#2e2e35] text-sm text-[#b9b9c2]">
-                <th className="px-5 py-3 font-semibold">TEACHER</th>
-                <th className="px-5 py-3 font-semibold">PHONE</th>
-                <th className="px-5 py-3 font-semibold">STATUS</th>
-                <th className="px-5 py-3 font-semibold">CURRENT ACTIVITY</th>
-                <th className="px-5 py-3 font-semibold" />
-              </tr>
-            </thead>
-            <tbody>
-              {teachers.map((teacher) => (
-                <tr key={teacher.id} className="border-b border-[#45454e] last:border-0">
-                  <td className="px-5 py-3 align-top">
-                    <button
-                      type="button"
-                      onClick={() => openTeacher(teacher)}
-                      className="text-left font-semibold underline-offset-4 hover:underline"
-                    >
-                      {teacher.name}
-                    </button>
-                    <p className="text-xs text-[#8f8f9a]">{teacher.email}</p>
-                    {teacher.isChairman && (
-                      <div className="mt-1">
-                        <Badge tone="info">Chairman</Badge>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-5 py-3 align-top text-[#b9b9c2]">{teacher.phone || "—"}</td>
-                  <td className="px-5 py-3 align-top">
-                    <Badge tone={statusTone(teacher.status)}>{teacher.status}</Badge>
-                  </td>
-                  <td className="px-5 py-3 align-top">
-                    <div className="flex flex-wrap gap-1">
-                      {teacher.committeeCount > 0 && (
-                        <Badge>Committee ×{teacher.committeeCount}</Badge>
-                      )}
-                      {teacher.assignmentCount > 0 && (
-                        <Badge>Examiner ×{teacher.assignmentCount}</Badge>
-                      )}
-                      {teacher.invigilationCount > 0 && (
-                        <Badge>Invigilator ×{teacher.invigilationCount}</Badge>
-                      )}
-                      {teacher.committeeCount === 0 &&
-                        teacher.assignmentCount === 0 &&
-                        teacher.invigilationCount === 0 && (
-                          <span className="text-sm text-[#8f8f9a]">No current duties</span>
-                        )}
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 align-top text-right">
-                    <button
-                      type="button"
-                      onClick={() => openTeacher(teacher)}
-                      className="rounded-xl border border-[#55555f] px-4 py-2 text-sm font-semibold"
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Teachers"
+          columns={columns}
+          rows={teachers}
+          rowKey={(row) => row.id}
+          empty="No teachers match the current filters."
+        />
       )}
 
       {selected && (
-        <Drawer
-          title={selected.name}
-          subtitle={selected.email}
-          onClose={closeDetail}
-        >
-          {detailLoading && <EmptyNote>Loading teacher details…</EmptyNote>}
+        <Drawer title={selected.name} subtitle={selected.email} onClose={closeDetail}>
+          {detailLoading && <Loading>Loading teacher details…</Loading>}
           <ErrorBanner>{detailError}</ErrorBanner>
           {detail && (
             <>
               <div className="mb-5 flex flex-wrap gap-2">
                 <Badge tone={statusTone(detail.teacher.status)}>{detail.teacher.status}</Badge>
-                {detail.teacher.mustChangePassword && (
-                  <Badge tone="info">Password change pending</Badge>
-                )}
+                {detail.teacher.mustChangePassword && <Badge tone="info">Password change pending</Badge>}
                 {detail.roles.map((role) => (
                   <Badge key={role}>{role}</Badge>
                 ))}
@@ -241,8 +218,7 @@ export default function TeachersPanel() {
                       <Card key={term.id} className="flex items-center justify-between gap-3">
                         <div>
                           <p className="text-sm font-semibold">
-                            {formatDate(term.startDate)} –{" "}
-                            {term.endDate ? formatDate(term.endDate) : "present"}
+                            {formatDate(term.startDate)} – {term.endDate ? formatDate(term.endDate) : "present"}
                           </p>
                         </div>
                         <Badge tone={statusTone(term.status)}>{term.status}</Badge>
@@ -262,11 +238,10 @@ export default function TeachersPanel() {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold">
-                              {committee.session?.session || "Session"} ·{" "}
-                              {committee.session?.batch || "Batch"} · Semester{" "}
-                              {committee.semester}
+                              {committee.session?.session || "Session"} · {committee.session?.batch || "Batch"} ·
+                              Semester {committee.semester}
                             </p>
-                            <p className="text-xs text-[#8f8f9a]">
+                            <p className="text-xs text-muted">
                               {formatDate(committee.start)} – {formatDate(committee.end)}
                             </p>
                           </div>
@@ -288,12 +263,10 @@ export default function TeachersPanel() {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold">
-                              {assignment.course?.course_code || "Course"} —{" "}
-                              {assignment.course?.course_name || ""}
+                              {assignment.course?.course_code || "Course"} — {assignment.course?.course_name || ""}
                             </p>
-                            <p className="text-xs text-[#8f8f9a]">
-                              {assignment.session?.session || "Session"} · Semester{" "}
-                              {assignment.semester}
+                            <p className="text-xs text-muted">
+                              {assignment.session?.session || "Session"} · Semester {assignment.semester}
                             </p>
                           </div>
                           <Badge>{assignmentRole(assignment, detail.teacher.id)}</Badge>
@@ -312,12 +285,10 @@ export default function TeachersPanel() {
                     {detail.duties.map((duty) => (
                       <Card key={duty._id}>
                         <p className="text-sm font-semibold">
-                          {duty.course?.course_code || "Course"} —{" "}
-                          {duty.course?.course_name || ""}
+                          {duty.course?.course_code || "Course"} — {duty.course?.course_name || ""}
                         </p>
-                        <p className="text-xs text-[#8f8f9a]">
-                          {formatDate(duty.date)} · {duty.time} ·{" "}
-                          {duty.session?.session || "Session"}
+                        <p className="text-xs text-muted">
+                          {formatDate(duty.date)} · {duty.time} · {duty.session?.session || "Session"}
                         </p>
                       </Card>
                     ))}
@@ -327,13 +298,6 @@ export default function TeachersPanel() {
             </>
           )}
         </Drawer>
-      )}
-
-      {!loading && teachers.length > 0 && (
-        <p className="mt-3 text-xs text-[#8f8f9a]">
-          Showing {teachers.length} {teachers.length === 1 ? "teacher" : "teachers"}. Private
-          identifiers are not shown.
-        </p>
       )}
     </div>
   );

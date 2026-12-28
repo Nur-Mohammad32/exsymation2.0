@@ -1,8 +1,17 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import PdfViewer from "./committee/PdfViewer.jsx";
-import { EmptyNote, ErrorBanner, Warning, ghostButtonClass, primaryButtonClass, serverError } from "./ui/index.jsx";
+import {
+  EmptyNote,
+  ErrorBanner,
+  Warning,
+  ghostButtonClass,
+  linkClass,
+  primaryButtonClass,
+  serverError,
+} from "./ui/index.jsx";
 
 const money = (value) =>
   value === null ? "Not set" : value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,6 +29,7 @@ export default function BillPanel({ doc, onChanged }) {
     try {
       await api.post(`/api/proceedings/${doc._id}/bill`);
       await onChanged();
+      setShowPdf(true);
     } catch (err) {
       setError(serverError(err, "Could not generate the bill"));
     } finally {
@@ -35,10 +45,20 @@ export default function BillPanel({ doc, onChanged }) {
       )}
       {bill && (
         <>
-          <Warning>
-            Sample bill. The final format has not been decided yet.
-            {!bill.complete && " Some rates or quantities are not set, so the total is incomplete."}
-          </Warning>
+          {!bill.complete && (
+            <Warning>
+              Some rates or quantities are not set yet, so those amounts and the total are left blank on the form.
+            </Warning>
+          )}
+          {!(bill.header.nameBangla && bill.header.designation) && (
+            <p className="mb-3 text-sm text-muted">
+              Your Bangla name or designation is missing on the form. Add it in your{" "}
+              <Link to="/profile" className={linkClass}>
+                Personal profile
+              </Link>
+              , then generate the bill again.
+            </p>
+          )}
           <div className="mb-3 overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-left text-sm">
               <thead>
@@ -69,7 +89,9 @@ export default function BillPanel({ doc, onChanged }) {
                   <td className="px-3 py-3" colSpan={3}>
                     Total
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">{money(bill.total)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right">
+                    {bill.complete ? money(bill.total) : "Incomplete"}
+                  </td>
                 </tr>
               </tbody>
             </table>

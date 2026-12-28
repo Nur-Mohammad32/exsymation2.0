@@ -5,6 +5,7 @@ import { as, asAdmin, setCourseTeachers, clearDb, committeeBody, makeBatch, make
 
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
+const { default: Bill } = await import("../src/models/bill.model.js");
 const { default: Proceedings } = await import("../src/models/proceedings.model.js");
 
 let head, chair, m1, m2, tab1, tab2, e1, e2, e3, outsider, inv, course, lab, viva, batch, base, url;
@@ -304,9 +305,12 @@ describe("bills", () => {
       { duty: "tabulator", unit: "person", rate: 500 },
     ]);
     const { data } = (await bill(e1, doc)).body;
-    assert.deepEqual(data.items.map((row) => [row.quantity, row.rate, row.amount]), [[2, 100.5, 201], [40, 2, 80]]);
+    // e1 also set and marked the written paper, whose rates are still empty.
+    assert.deepEqual(data.items.map((row) => [row.row, row.quantity, row.rate, row.amount]), [
+      ["questions", 1, null, null], ["scripts", 1, null, null], ["practical", 2, 100.5, 201], ["labCourses", 40, 2, 80],
+    ]);
     assert.equal(data.total, 281);
-    assert.equal(data.complete, true);
+    assert.equal(data.complete, false);
     assert.equal((await bill(tab1, doc)).body.data.total, 500);
   });
 
@@ -320,6 +324,30 @@ describe("bills", () => {
     assert.equal(after.total, 9);
     const { data } = (await as(tab1).get("/api/proceedings")).body;
     assert.equal(data[0].bill, before._id);
+  });
+
+  it("fills in the university's form", async () => {
+    const doc = await send();
+    const saved = await as(chair).patch("/api/me/profile", { nameBangla: "সভাপতি", designation: "অধ্যাপক" });
+    assert.deepEqual([saved.body.data.nameBangla, saved.body.data.email], ["সভাপতি", chair.email]);
+    const [mine, chaired] = [(await bill(e1, doc)).body.data, (await bill(chair, doc)).body.data];
+    assert.deepEqual(mine.items[0].cells, { department: "CSE", course: "CSE101", hours: "3 ঘণ্টা" });
+    assert.equal(mine.items[1].cells.copies, "40 টি");
+    assert.equal(mine.items[2].cells.members, "দুইদিন 3 × 2 = 6 ঘণ্টা");
+    assert.equal(mine.header.chairman, "সভাপতি");
+    assert.equal(chaired.header.designation, "অধ্যাপক");
+    assert.deepEqual(chaired.items.map((row) => row.row), ["moderators", "viva", "chairman"]);
+    assert.equal((await as(e1).get("/api/me/profile")).body.data.nameBangla, null);
+  });
+
+  it("hides a bill made with an older form until it is generated again", async () => {
+    const doc = await send();
+    const mine = (await bill(tab1, doc)).body.data;
+    await Bill.updateOne({ _id: mine._id }, { template: "sample-1" });
+    assert.equal((await as(tab1).get("/api/remunerations")).body.data.length, 0);
+    assert.equal((await as(tab1).get(`/api/remunerations/${mine._id}/pdf`)).status, 404);
+    assert.equal((await bill(tab1, doc)).body.data._id, mine._id);
+    assert.equal((await as(tab1).get("/api/remunerations")).body.data.length, 1);
   });
 
   it("is private to its teacher", async () => {

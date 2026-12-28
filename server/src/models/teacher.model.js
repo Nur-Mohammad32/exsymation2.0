@@ -11,6 +11,9 @@ const teacherSchema = new mongoose.Schema(
       trim: true,
       maxlength: 254,
     },
+    // Printed on the bill form, exactly as the teacher writes them.
+    nameBangla: { type: String, trim: true, maxlength: 120 },
+    designation: { type: String, trim: true, maxlength: 300 },
     phone: { type: String, trim: true, maxlength: 20 },
     // Encrypted with src/utils/crypto.util.js (AES-256-GCM). Never query by plain value.
     nid: { type: String, select: false },

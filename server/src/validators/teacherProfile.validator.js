@@ -5,6 +5,8 @@ import { z } from "zod";
 const updateProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
+    nameBangla: z.string().trim().max(120).nullable().optional(),
+    designation: z.string().trim().max(300).nullable().optional(),
     phone: z.string().trim().max(20).nullable().optional(),
     photo: z.string().trim().max(1024).nullable().optional(),
   })

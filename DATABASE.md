@@ -117,6 +117,7 @@ New fields on existing collections:
 | Routine | status, publishedAt | draft / published. Older rows without a status count as published |
 | Course Assignment | firstExaminers | The course teachers. Now recorded by the admin |
 | Notification | link | Page to open in the client |
+| Teacher | nameBangla, designation | Optional. Printed on the bill form |
 
 ## **Payment Rate**
 

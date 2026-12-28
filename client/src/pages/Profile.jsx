@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -129,6 +130,12 @@ export default function Profile() {
           </>
         )}
       </Card>
+      <Section title="Password">
+        <p className="mb-3 text-sm text-muted">Use a password that you do not use anywhere else.</p>
+        <Link to="/change-password" className={ghostButtonClass}>
+          Change password
+        </Link>
+      </Section>
       <Section title="Sessions">
         <p className="mb-3 text-sm text-muted">
           If you signed in on a shared or lost device, you can sign out everywhere at once.

@@ -61,6 +61,18 @@ for (const [i, course] of courses.slice(0, 3).entries()) {
 }
 for (const kind of ["theory", "lab"]) await run.post(`${base}/routines/${kind}/publish`);
 for (const course of courses.slice(0, 3)) await setCourseTeachers(batch, 1, course, [people.teacher7]);
+// An earlier batch, so teacher7 and teacher8 have a teaching history.
+const { default: CourseAssignment } = await import("../src/models/courseAssignment.model.js");
+const earlier = await makeBatch("30", { session: "2020-21", status: "inactive", current_semester: 8 });
+await CourseAssignment.create(
+  courses.slice(0, 2).map((course) => ({
+    session: earlier._id,
+    semester: 1,
+    course: course._id,
+    firstExaminers: [people.teacher7._id],
+    secondExaminer: people.teacher8._id,
+  }))
+);
 const port = process.env.PORT || 3000;
 app.listen(port, (err) => {
   if (err) throw err;

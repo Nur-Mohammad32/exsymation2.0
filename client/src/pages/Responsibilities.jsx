@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 
-import api from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { RecentNotifications } from "../components/Notifications.jsx";
-import { EmptyNote, ErrorBanner, Loading, Section, formatDate, serverError } from "../components/ui/index.jsx";
+import useMine from "../components/useMine.js";
+import { EmptyNote, ErrorBanner, Loading, Section, formatDate } from "../components/ui/index.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
 const courseTitle = (course) => [course?.course_code, course?.course_name].filter(Boolean).join(" · ");
@@ -31,24 +30,7 @@ function Duties({ title, rows, empty }) {
 export default function Responsibilities() {
   const { user } = useAuth();
   const { notifications, dismiss } = useOutletContext();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-
-  // The API answers for the signed-in teacher only. No teacher id is ever sent.
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get("/api/me/profile/duties")
-      .then((res) => {
-        if (!cancelled) setData(res.data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(serverError(err, "Could not load your responsibilities"));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { data, error, loading } = useMine("/api/me/profile/duties", "Could not load your responsibilities");
 
   const today = new Date().setHours(0, 0, 0, 0);
   const upcoming = (data?.invigilation || []).filter((row) => new Date(row.date) >= today);
@@ -60,16 +42,26 @@ export default function Responsibilities() {
       </p>
       <RecentNotifications rows={notifications} onDismiss={dismiss} />
       <ErrorBanner>{error}</ErrorBanner>
-      {!data && !error && <Loading>Loading your responsibilities…</Loading>}
+      {loading && <Loading>Loading your responsibilities…</Loading>}
       {data && (
         <>
+          {data.otherResponsibilities.length > 0 && (
+            <Duties
+              title="Department"
+              rows={data.otherResponsibilities.map((row) => ({
+                id: row.type,
+                title: row.label,
+                detail: row.since ? `Since ${formatDate(row.since)}` : "Active now",
+              }))}
+            />
+          )}
           <Duties
             title="Upcoming invigilation"
             empty="No upcoming invigilation duties."
             rows={upcoming.map((row) => ({
               id: row.id,
               title: courseTitle(row.course),
-              detail: [formatDate(row.date), row.time].filter(Boolean).join(", "),
+              detail: `${[formatDate(row.date), row.time].filter(Boolean).join(", ")} · Batch ${row.session.batch}, Semester ${row.semester}`,
             }))}
           />
           <Duties
@@ -78,7 +70,12 @@ export default function Responsibilities() {
             rows={data.examinerRoles.map((row) => ({
               id: row.id,
               title: courseTitle(row.course),
-              detail: `${row.role} · Batch ${row.session.batch}, Semester ${row.semester}`,
+              detail: [
+                `${row.role} · Batch ${row.session.batch}, Semester ${row.semester}`,
+                row.role === "Third examiner" && row.studentCount ? `${row.studentCount} scripts` : null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
             }))}
           />
           <Duties

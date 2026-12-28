@@ -8,6 +8,7 @@ import Session from "../models/session.model.js";
 import Teacher from "../models/teacher.model.js";
 import TeacherCommitteeClaim from "../models/teacherCommitteeClaim.model.js";
 import { writeAudit } from "../utils/audit.js";
+import logger from "../utils/logger.js";
 import {
   assertNeverChairedBatch,
   MEMBER_SLOTS,
@@ -15,7 +16,9 @@ import {
   assertTwoSemesterTerm,
   httpError,
   objectId,
+  termOfSemester,
 } from "./committeeEligibility.js";
+import { notify } from "./notification.service.js";
 
 const DEFAULT_TERM_MS = 30 * 24 * 60 * 60 * 1000;
 // A claim whose committee does not exist yet belongs to a request in progress.
@@ -32,6 +35,19 @@ const COMMITTEE_CHAIRMAN_TRANSITIONS = {
   active: ["completed", "inactive"],
   completed: ["inactive"],
   inactive: [],
+};
+
+const ROLE_NAMES = {
+  chairman: "the Exam Committee Chairman",
+  member1: "an internal member",
+  member2: "an internal member",
+  tabulator1: "a tabulator",
+  tabulator2: "a tabulator",
+};
+const STATUS_NEWS = {
+  active: "is open again",
+  completed: "was marked as completed. Its records stay available to you",
+  inactive: "was closed. Its records stay available to you",
 };
 
 function idOf(value) {
@@ -61,7 +77,9 @@ function membershipFilter(teacherId) {
 
 async function assertActiveTeachers(ids) {
   const unique = [...new Set(ids.map(String))];
-  const docs = await Teacher.find({ _id: { $in: unique } }).select("name status").lean();
+  const docs = await Teacher.find({ _id: { $in: unique } })
+    .select("name status")
+    .lean();
   if (docs.length !== unique.length) throw httpError("One or more teachers not found");
   const inactive = docs.find((doc) => doc.status !== "active");
   if (inactive) throw httpError(`${inactive.name} is not an active teacher`);
@@ -86,9 +104,7 @@ async function claimTeacher(teacherId, committee) {
           .select(`status ${MEMBER_SLOTS.join(" ")}`)
           .lean()
       : null;
-    const holds =
-      holder?.status === "active" &&
-      MEMBER_SLOTS.some((slot) => idOf(holder[slot]) === String(teacherId));
+    const holds = holder?.status === "active" && MEMBER_SLOTS.some((slot) => idOf(holder[slot]) === String(teacherId));
     const pending = !holder && Date.now() - existing.createdAt.getTime() < PENDING_CLAIM_MS;
     if (holds || pending) throw httpError(TAKEN, 409);
     // Left over from a committee that is closed or that the teacher has left.
@@ -126,6 +142,32 @@ async function saveWithClaims(committee, teacherIds) {
   } catch (err) {
     await releaseTeachers(claimed, committee._id);
     throw err;
+  }
+}
+
+// Tells teachers what changed for them: the positions they were given (`slots`), a new status,
+// or that they left (`removed`). The change is already saved, so a failure here is only logged.
+async function notifyCommittee(committee, actorId, { slots = [], status = null, removed = [] }) {
+  try {
+    const batch = await Session.findById(committee.session).select("session batch").lean();
+    const name = `the exam committee of batch ${batch.batch} (session ${batch.session}), Semesters ${termOfSemester(
+      committee.semester,
+    ).join(" & ")}`;
+    const send = (to, title, body, link) =>
+      notify({ from: actorId, to: to.filter((id) => id && String(id) !== String(actorId)), title, body, link });
+    const link = `/committees/${committee._id}`;
+
+    for (const role of new Set(slots.map((slot) => ROLE_NAMES[slot]))) {
+      const to = slots.filter((slot) => ROLE_NAMES[slot] === role).map((slot) => committee[slot]);
+      await send(to, "Exam committee assignment", `You are now ${role} of ${name}.`, link);
+    }
+    if (status) {
+      const to = TEACHER_SLOTS.map((slot) => committee[slot]);
+      await send(to, "Exam committee update", `${name[0].toUpperCase()}${name.slice(1)} ${STATUS_NEWS[status]}.`, link);
+    }
+    await send(removed, "Exam committee update", `You are no longer on ${name}.`, "/committees");
+  } catch (err) {
+    logger.error({ message: "Committee notification failed", error: err.message });
   }
 }
 
@@ -175,6 +217,7 @@ async function createCommittee(input, actorId) {
     entityId: committee._id,
     meta: { semester, session },
   });
+  await notifyCommittee(committee, actorId, { slots: TEACHER_SLOTS.filter((slot) => committee[slot]) });
   return committee;
 }
 
@@ -193,9 +236,7 @@ async function hasExamData(committee) {
 
 function sameValue(field, current, next) {
   if (field === "external") {
-    return ["name", "institution", "phone"].every(
-      (key) => (current?.[key] || "") === (next?.[key] || "")
-    );
+    return ["name", "institution", "phone"].every((key) => (current?.[key] || "") === (next?.[key] || ""));
   }
   if (field === "start" || field === "end") return current.getTime() === new Date(next).getTime();
   return String(current ?? "") === String(next ?? "");
@@ -208,12 +249,13 @@ async function updateCommittee(committeeId, input, actorId) {
   if (!doc) throw httpError("Committee not found", 404);
 
   const changed = Object.keys(input).filter(
-    (field) => input[field] !== undefined && !sameValue(field, doc[field], input[field])
+    (field) => input[field] !== undefined && !sameValue(field, doc[field], input[field]),
   );
   const previous = {
     chairman: doc.chairman,
     status: doc.status,
     members: MEMBER_SLOTS.map((slot) => String(doc[slot])),
+    teachers: TEACHER_SLOTS.map((slot) => idOf(doc[slot])).filter(Boolean),
   };
   const status = input.status ?? doc.status;
   const movesTerm = changed.includes("session") || changed.includes("semester");
@@ -233,7 +275,7 @@ async function updateCommittee(committeeId, input, actorId) {
     if (await hasExamData(doc)) {
       throw httpError(
         "This committee already has examiner assignments or routines, so its batch and semesters cannot change",
-        409
+        409,
       );
     }
   }
@@ -268,8 +310,7 @@ async function updateCommittee(committeeId, input, actorId) {
   if (newChairman) doc.pastChairmen.push({ teacher: previous.chairman, replacedAt: new Date() });
 
   await saveWithClaims(doc, joining);
-  const leaving =
-    status === "active" ? previous.members.filter((id) => !members.includes(id)) : previous.members;
+  const leaving = status === "active" ? previous.members.filter((id) => !members.includes(id)) : previous.members;
   await releaseTeachers(leaving, doc._id);
 
   await writeAudit({
@@ -280,11 +321,14 @@ async function updateCommittee(committeeId, input, actorId) {
     entityId: doc._id,
     meta: {
       updated: changed,
-      ...(newChairman
-        ? { previousChairman: String(previous.chairman), chairman: String(doc.chairman) }
-        : {}),
+      ...(newChairman ? { previousChairman: String(previous.chairman), chairman: String(doc.chairman) } : {}),
       ...(status !== previous.status ? { from: previous.status, to: status } : {}),
     },
+  });
+  await notifyCommittee(doc, actorId, {
+    slots: TEACHER_SLOTS.filter((slot) => changed.includes(slot) && doc[slot]),
+    status: status !== previous.status ? status : null,
+    removed: previous.teachers.filter((id) => !isCommitteeMember(doc, id)),
   });
   return doc;
 }
@@ -306,7 +350,10 @@ async function changeCommitteeStatus(committeeId, status, actorId) {
   const from = doc.status;
   doc.status = status;
   await doc.save();
-  await releaseTeachers(MEMBER_SLOTS.map((slot) => doc[slot]), doc._id);
+  await releaseTeachers(
+    MEMBER_SLOTS.map((slot) => doc[slot]),
+    doc._id,
+  );
   await writeAudit({
     actor: new mongoose.Types.ObjectId(actorId),
     actorType: "teacher",
@@ -315,6 +362,7 @@ async function changeCommitteeStatus(committeeId, status, actorId) {
     entityId: doc._id,
     meta: { from, to: status },
   });
+  await notifyCommittee(doc, actorId, { status });
   return doc;
 }
 
@@ -329,4 +377,5 @@ export {
   isCommitteeChairman,
   isCommitteeMember,
   membershipFilter,
+  notifyCommittee,
 };

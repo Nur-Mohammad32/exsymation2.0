@@ -1,8 +1,10 @@
+import mongoose from "mongoose";
+
 import ExamCommittee from "../models/examCommittee.model.js";
 import CourseAssignment from "../models/courseAssignment.model.js";
 import SemesterCourse from "../models/semesterCourse.model.js";
 import Session from "../models/session.model.js";
-import { assertActiveTeachers, assertDistinct } from "./committee.service.js";
+import { assertActiveTeachers, assertDistinct, notifyCommittee } from "./committee.service.js";
 import { httpError, objectId, termStart } from "./committeeEligibility.js";
 
 const COURSE_FIELDS = "course_code course_name course_type course_credit";
@@ -181,6 +183,11 @@ async function saveTabulators(committee, { tabulator1, tabulator2 }) {
   committee.tabulator1 = tabulator1;
   committee.tabulator2 = tabulator2;
   await committee.save();
+  const kept = (id) => [tabulator1, tabulator2].includes(id);
+  await notifyCommittee(committee, committee.chairman, {
+    slots: ["tabulator1", "tabulator2"].filter((slot) => !before.includes(String(committee[slot]))),
+    removed: before.filter((id) => mongoose.isValidObjectId(id) && !kept(id)),
+  });
 }
 
 export {

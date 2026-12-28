@@ -9,6 +9,7 @@ const PATHS = {
   book: "M5 4.500h11a3 3 0 013 3V20H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11",
   clipboard: "M9 4h6v3H9zM9 5.500H6V21h12V5.500h-3M9 12h6M9 16h4",
   calendar: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
+  history: "M4 5v5h5M4.6 10A8 8 0 1112 20a8 8 0 01-7.4-5M12 8v4.500l3 2",
   document: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
   inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1.5 2.500h3L15 13h5",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",

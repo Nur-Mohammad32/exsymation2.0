@@ -11,7 +11,6 @@ import {
   ErrorBanner,
   Loading,
   PageIntro,
-  Section,
   formatDate,
   ghostButtonClass,
 } from "../components/ui/index.jsx";
@@ -34,7 +33,9 @@ export default function Documents() {
 
   return (
     <div>
-      <PageIntro>Documents that name you. Only the teachers in them can see them.</PageIntro>
+      <PageIntro>
+        Meeting minutes that name you. Generate your bill below each one, at the rates set by the admin.
+      </PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {!documents && !error && <Loading>Loading…</Loading>}
       {documents?.length === 0 && (
@@ -71,11 +72,11 @@ export default function Documents() {
                   path={`/api/proceedings/${doc._id}/pdf`}
                   filename={`proceedings-batch-${doc.batch}-semester-${doc.semester}-v${doc.version}.pdf`}
                 />
-                <div className="mt-6">
-                  <Section title="My bill">
-                    <BillPanel doc={doc} onChanged={reload} />
-                  </Section>
-                </div>
+              </div>
+            )}
+            {(!doc.replaced || doc.bill) && (
+              <div className="mt-4 border-t border-line pt-4">
+                <BillPanel doc={doc} onChanged={reload} />
               </div>
             )}
           </Card>

@@ -8,16 +8,17 @@ import AdminProtectedRoute from "./components/AdminProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
 import AdminLogin from "./pages/AdminLogin.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
-import Bills from "./pages/Bills.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import CommitteeList from "./pages/CommitteeList.jsx";
 import CommitteePage from "./pages/CommitteePage.jsx";
+import CurrentCourses from "./pages/CurrentCourses.jsx";
 import DepartmentOverview from "./pages/DepartmentOverview.jsx";
 import Documents from "./pages/Documents.jsx";
 import Landing from "./pages/Landing.jsx";
 import Profile from "./pages/Profile.jsx";
 import Responsibilities from "./pages/Responsibilities.jsx";
 import TeacherLayout from "./pages/TeacherLayout.jsx";
+import TeachingHistory from "./pages/TeachingHistory.jsx";
 import BatchesPanel from "./components/chairman/BatchesPanel.jsx";
 import CommitteesPanel from "./components/chairman/CommitteesPanel.jsx";
 import TeachersPanel from "./components/chairman/TeachersPanel.jsx";
@@ -70,10 +71,13 @@ export default function App() {
             }
           >
             <Route path="/" element={<Landing />} />
+            <Route path="/courses" element={<CurrentCourses />} />
             <Route path="/teacher" element={<Responsibilities />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/documents" element={<Documents />} />
-            <Route path="/bills" element={<Bills />} />
+            <Route path="/history" element={<TeachingHistory />} />
+            {/* Bills are made below each কার্যবিবরণী. Old links still work. */}
+            <Route path="/bills" element={<Navigate to="/documents" replace />} />
             <Route path="/change-password" element={<ChangePassword />} />
             <Route path="/chairman" element={forChairman(<DepartmentOverview />)} />
             <Route path="/chairman/teachers" element={forChairman(<TeachersPanel />)} />

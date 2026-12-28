@@ -209,8 +209,8 @@ export default function AppShell({
           {profileTo ? (
             <Link
               to={profileTo}
-              aria-label={`${name}, my profile`}
-              title="My profile"
+              aria-label={`${name}, personal profile`}
+              title="Personal profile"
               className="hidden items-center gap-2.5 rounded-md p-1 hover:bg-sunken sm:flex"
             >
               {person}

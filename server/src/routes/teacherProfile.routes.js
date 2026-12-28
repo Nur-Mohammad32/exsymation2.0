@@ -5,6 +5,7 @@ import {
   updateProfile,
   getCurrentCourses,
   getCurrentDuties,
+  getTeachingHistory,
 } from "../controllers/teacherProfile.controller.js";
 import { protectTeacher, requirePasswordChanged } from "../middlewares/auth.middleware.js";
 import validate from "../middlewares/validate.middleware.js";
@@ -24,5 +25,6 @@ router.use(requirePasswordChanged);
 router.patch("/", validate(updateProfileSchema), updateProfile);
 router.get("/courses", getCurrentCourses);
 router.get("/duties", getCurrentDuties);
+router.get("/history", getTeachingHistory);
 
 export default router;

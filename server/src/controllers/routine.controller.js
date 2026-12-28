@@ -75,8 +75,8 @@ async function publish(req, res, next) {
       from: req.user.sub,
       to: drafts.flatMap((draft) => draft.invigilators),
       title: `New ${kind} invigilation duties`,
-      body: `A ${kind} examination routine was published and you are one of its invigilators. Your dashboard lists the dates and times.`,
-      link: "/",
+      body: `A ${kind} examination routine was published and you are one of its invigilators. Current responsibilities lists the dates and times.`,
+      link: "/teacher",
     });
     return await respond(req, res, kind);
   } catch (err) {

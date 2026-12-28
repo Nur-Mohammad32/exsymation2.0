@@ -6,12 +6,12 @@ import CourseAssignment from "../models/courseAssignment.model.js";
 import ExamCommittee from "../models/examCommittee.model.js";
 import Routine, { PUBLISHED } from "../models/routine.model.js";
 import DepartmentChairman from "../models/departmentChairman.model.js";
+import { termStart } from "../services/committeeEligibility.js";
 import { getRoles } from "../services/roles.service.js";
 import { writeAudit } from "../utils/audit.js";
 import { decrypt } from "../utils/crypto.util.js";
 import { maskNid } from "../utils/mask.js";
 import { cleanObject } from "../utils/sanitize.js";
-import { startOfDayInTZ } from "../utils/timezone.js";
 
 const COMMITTEE_SLOTS = [
   ["chairman", "Chairman"],
@@ -94,7 +94,7 @@ async function shapeProfile(teacher) {
 async function getProfile(req, res, next) {
   try {
     const teacher = await Teacher.findById(req.user.sub).select(
-      "+nid name email phone photo status mustChangePassword createdAt"
+      "+nid name email phone photo status mustChangePassword createdAt",
     );
     if (!teacher || teacher.status !== "active") {
       const err = new Error("Unauthorized");
@@ -151,65 +151,95 @@ async function updateProfile(req, res, next) {
   }
 }
 
-// GET /api/me/profile/courses — current course load derived from assignments
-// in active sessions. A teacher has no direct batch/semester field, so the
-// active-session assignments are the source of truth.
+const isCourseTeacher = (assignment, tid) =>
+  (assignment.firstExaminers || []).some((value) => teacherIdOf(value) === String(tid));
+
+// Every course assignment of the teacher, marked by what is already over:
+// - teachingOver: the batch has left the semester, or its examination is completed.
+// - examOver: the same, but an exam committee that is still active keeps the duty open.
+// A batch that is no longer active is over in both ways.
+async function myAssignments(tid) {
+  const rows = await CourseAssignment.find({
+    $or: [{ firstExaminers: tid }, { secondExaminer: tid }, { "thirdExaminer.teacher": tid }],
+  })
+    .populate("course", "course_code course_name course_type course_credit")
+    .populate("session", "session batch current_semester status")
+    .sort({ semester: 1, createdAt: 1 })
+    .lean();
+  const known = rows.filter((row) => row.course && row.session);
+  if (known.length === 0) return [];
+
+  const committees = await ExamCommittee.find({ session: { $in: known.map((row) => row.session._id) } })
+    .select("session semester status")
+    .lean();
+
+  return known.map((row) => {
+    const start = termStart(row.semester);
+    const has = (status) =>
+      committees.some(
+        (committee) =>
+          committee.status === status &&
+          String(committee.session) === String(row.session._id) &&
+          (committee.semester === start || committee.semester === start + 1),
+      );
+    const closedBatch = row.session.status !== "active";
+    const semesterPassed = row.semester < row.session.current_semester;
+    const examOpen = has("active");
+    const examCompleted = has("completed") && !examOpen;
+    return {
+      ...row,
+      teachingOver: closedBatch || semesterPassed || examCompleted,
+      examOver: closedBatch || examCompleted || (semesterPassed && !examOpen),
+    };
+  });
+}
+
+// GET /api/me/profile/courses — the courses the teacher teaches now, grouped by batch.
+// The admin records who teaches a course; that teacher is also its first examiner.
 async function getCurrentCourses(req, res, next) {
   try {
     const tid = new mongoose.Types.ObjectId(req.user.sub);
-    const sessions = await Session.find({ status: "active" })
-      .select("session batch current_semester status")
-      .lean();
-    if (sessions.length === 0) {
-      return res.json({ count: 0, totalCredits: 0, sessions: [] });
-    }
-
-    const sessionIds = sessions.map((session) => session._id);
-    const assignments = await CourseAssignment.find({
-      session: { $in: sessionIds },
-      $or: [
-        { firstExaminers: tid },
-        { secondExaminer: tid },
-        { "thirdExaminer.teacher": tid },
-      ],
-    })
-      .populate("course", "course_code course_name course_type course_credit")
-      .populate("session", "session batch current_semester status")
-      .sort({ semester: 1, createdAt: 1 })
-      .lean();
+    const rows = (await myAssignments(tid)).filter((row) => isCourseTeacher(row, tid) && !row.teachingOver);
 
     const grouped = new Map();
-    let count = 0;
     let totalCredits = 0;
-
-    for (const assignment of assignments) {
-      const session = sessionOf(assignment.session);
-      const course = courseOf(assignment.course);
-      if (!course) continue;
-
-      const key = session.id || "unknown";
-      if (!grouped.has(key)) {
-        grouped.set(key, { ...session, courses: [], totalCredits: 0 });
-      }
-      const group = grouped.get(key);
+    for (const row of rows) {
+      const session = sessionOf(row.session);
+      if (!grouped.has(session.id)) grouped.set(session.id, { ...session, courses: [], totalCredits: 0 });
+      const group = grouped.get(session.id);
+      const course = courseOf(row.course);
       const credit = Number(course.course_credit) || 0;
-
-      group.courses.push({
-        ...course,
-        semester: assignment.semester,
-        role: examinerRole(assignment, tid),
-        studentCount: assignment.thirdExaminer?.studentCount ?? null,
-      });
+      group.courses.push({ ...course, semester: row.semester });
       group.totalCredits += credit;
       totalCredits += credit;
-      count += 1;
     }
 
-    return res.json({
-      count,
-      totalCredits,
-      sessions: [...grouped.values()],
-    });
+    return res.json({ count: rows.length, totalCredits, sessions: [...grouped.values()] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// GET /api/me/profile/history — earlier courses and examiner duties, newest session first.
+async function getTeachingHistory(req, res, next) {
+  try {
+    const tid = new mongoose.Types.ObjectId(req.user.sub);
+    const rows = (await myAssignments(tid)).filter((row) =>
+      isCourseTeacher(row, tid) ? row.teachingOver : row.examOver,
+    );
+    const data = rows
+      .map((row) => ({
+        id: String(row._id),
+        role: isCourseTeacher(row, tid) ? "Course teacher" : examinerRole(row, tid),
+        course: courseOf(row.course),
+        session: sessionOf(row.session),
+        semester: row.semester,
+      }))
+      .sort(
+        (a, b) =>
+          b.session.session.localeCompare(a.session.session, undefined, { numeric: true }) || b.semester - a.semester,
+      );
+    return res.json({ data });
   } catch (err) {
     return next(err);
   }
@@ -220,16 +250,12 @@ async function getCurrentCourses(req, res, next) {
 async function getCurrentDuties(req, res, next) {
   try {
     const tid = new mongoose.Types.ObjectId(req.user.sub);
-    const now = new Date();
-    const startOfToday = startOfDayInTZ(now);
-
     const sessions = await Session.find({ status: "active" }).select("_id").lean();
     const sessionIds = sessions.map((session) => session._id);
 
+    // Like the committee chairman role, a membership lasts until the committee is closed.
     const committeeMatch = {
       status: "active",
-      start: { $lte: now },
-      end: { $gte: startOfToday },
       $or: COMMITTEE_SLOTS.map(([slot]) => ({ [slot]: tid })),
     };
 
@@ -239,20 +265,7 @@ async function getCurrentDuties(req, res, next) {
         .populate("session", "session batch")
         .sort({ start: -1 })
         .lean(),
-      sessionIds.length
-        ? CourseAssignment.find({
-            session: { $in: sessionIds },
-            $or: [
-              { firstExaminers: tid },
-              { secondExaminer: tid },
-              { "thirdExaminer.teacher": tid },
-            ],
-          })
-            .populate("course", "course_code course_name course_type course_credit")
-            .populate("session", "session batch")
-            .sort({ semester: 1, createdAt: 1 })
-            .lean()
-        : [],
+      myAssignments(tid),
       sessionIds.length
         ? Routine.find({ ...PUBLISHED, session: { $in: sessionIds }, invigilators: tid })
             .populate("course", "course_code course_name")
@@ -260,19 +273,19 @@ async function getCurrentDuties(req, res, next) {
             .sort({ date: 1, time: 1 })
             .lean()
         : [],
-      DepartmentChairman.findOne({ teacher: tid, status: "active" })
-        .select("startDate")
-        .lean(),
+      DepartmentChairman.findOne({ teacher: tid, status: "active" }).select("startDate").lean(),
     ]);
 
-    const examinerRoles = assignments.map((assignment) => ({
-      id: String(assignment._id),
-      role: examinerRole(assignment, tid),
-      course: courseOf(assignment.course),
-      session: sessionOf(assignment.session),
-      semester: assignment.semester,
-      studentCount: assignment.thirdExaminer?.studentCount ?? null,
-    }));
+    const examinerRoles = assignments
+      .filter((row) => !row.examOver)
+      .map((assignment) => ({
+        id: String(assignment._id),
+        role: examinerRole(assignment, tid),
+        course: courseOf(assignment.course),
+        session: sessionOf(assignment.session),
+        semester: assignment.semester,
+        studentCount: assignment.thirdExaminer?.studentCount ?? null,
+      }));
 
     const committeeMemberships = committees.map((committee) => {
       const session = sessionOf(committee.session);
@@ -327,4 +340,4 @@ async function getCurrentDuties(req, res, next) {
   }
 }
 
-export { getProfile, updateProfile, getCurrentCourses, getCurrentDuties };
+export { getProfile, updateProfile, getCurrentCourses, getCurrentDuties, getTeachingHistory };

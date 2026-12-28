@@ -11,6 +11,7 @@ export const DUTIES = {
   committeeChairman: { label: "Exam Committee Chairman", units: ["person", "student"] },
   internalMember: { label: "Internal Member", units: ["person", "student"] },
   externalMember: { label: "External Member", units: ["person", "student"] },
+  questionSetter: { label: "Question Setting", units: ["course"] },
   firstExaminer: { label: "First Examiner", units: ["course", "student"] },
   secondExaminer: { label: "Second Examiner", units: ["course", "student"] },
   thirdExaminer: { label: "Third Examiner", units: ["course", "student"] },

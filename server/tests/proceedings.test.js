@@ -5,6 +5,7 @@ import { as, asAdmin, setCourseTeachers, clearDb, committeeBody, makeBatch, make
 
 const { default: Course } = await import("../src/models/course.model.js");
 const { default: SemesterCourse } = await import("../src/models/semesterCourse.model.js");
+const { default: Bill } = await import("../src/models/bill.model.js");
 const { default: Proceedings } = await import("../src/models/proceedings.model.js");
 
 let head, chair, m1, m2, tab1, tab2, e1, e2, e3, outsider, inv, course, lab, viva, batch, base, url;
@@ -304,9 +305,12 @@ describe("bills", () => {
       { duty: "tabulator", unit: "person", rate: 500 },
     ]);
     const { data } = (await bill(e1, doc)).body;
-    assert.deepEqual(data.items.map((row) => [row.quantity, row.rate, row.amount]), [[2, 100.5, 201], [40, 2, 80]]);
+    // e1 also set and marked the written paper, whose rates are still empty.
+    assert.deepEqual(data.items.map((row) => [row.row, row.quantity, row.rate, row.amount]), [
+      ["questions", 1, null, null], ["scripts", 1, null, null], ["practical", 2, 100.5, 201], ["labCourses", 40, 2, 80],
+    ]);
     assert.equal(data.total, 281);
-    assert.equal(data.complete, true);
+    assert.equal(data.complete, false);
     assert.equal((await bill(tab1, doc)).body.data.total, 500);
   });
 
@@ -320,6 +324,48 @@ describe("bills", () => {
     assert.equal(after.total, 9);
     const { data } = (await as(tab1).get("/api/proceedings")).body;
     assert.equal(data[0].bill, before._id);
+  });
+
+  it("fills in the university's form", async () => {
+    const doc = await send();
+    const details = { nameBangla: "সভাপতি", designation: "অধ্যাপক", address: "সাভার, ঢাকা" };
+    const admin = await asAdmin();
+    assert.equal((await admin.patch(`/api/admin/teachers/${s(chair)}`, details)).status, 200);
+    const [mine, chaired] = [(await bill(e1, doc)).body.data, (await bill(chair, doc)).body.data];
+    assert.deepEqual(mine.items[0].cells, { department: "CSE", course: "CSE101", hours: "3 ঘণ্টা" });
+    assert.equal(mine.items[1].cells.copies, "40 টি");
+    assert.equal(mine.items[2].cells.members, "দুইদিন 3 × 2 = 6 ঘণ্টা");
+    assert.equal(mine.header.chairman, "সভাপতি");
+    assert.deepEqual([chaired.header.designation, chaired.header.address], ["অধ্যাপক", "সাভার, ঢাকা"]);
+    assert.deepEqual(chaired.items.map((row) => row.row), ["moderators", "viva", "chairman"]);
+  });
+
+  it("prints details that only the admin can enter or change", async () => {
+    const details = { nameBangla: "নতুন শিক্ষক", designation: "প্রভাষক", address: "সাভার, ঢাকা" };
+    const admin = await asAdmin();
+    const body = { name: "New", email: "new@example.com", tempPassword: "Password123", ...details };
+    const { id } = (await admin.post("/api/admin/teachers", body)).body;
+    const url = `/api/admin/teachers/${id}`;
+    assert.equal((await admin.patch(url, { designation: "সহকারী অধ্যাপক" })).body.data.nameBangla, "নতুন শিক্ষক");
+    const listed = (await admin.get("/api/admin/teachers")).body.teachers.find((row) => row.id === id);
+    assert.deepEqual([listed.designation, listed.address], ["সহকারী অধ্যাপক", "সাভার, ঢাকা"]);
+    assert.equal((await admin.patch(url, {})).status, 400);
+    assert.equal((await admin.patch("/api/admin/teachers/nope", details)).status, 404);
+
+    assert.equal((await as(chair).patch(`/api/admin/teachers/${s(chair)}`, details)).status, 401);
+    assert.equal((await as(chair).patch("/api/me/profile", { designation: "অধ্যাপক" })).status, 400);
+    const own = (await as(chair).patch("/api/me/profile", { phone: "017", designation: "অধ্যাপক" })).body.data;
+    assert.deepEqual([own.phone, own.designation, own.email], ["017", null, chair.email]);
+  });
+
+  it("hides a bill made with an older form until it is generated again", async () => {
+    const doc = await send();
+    const mine = (await bill(tab1, doc)).body.data;
+    await Bill.updateOne({ _id: mine._id }, { template: "sample-1" });
+    assert.equal((await as(tab1).get("/api/remunerations")).body.data.length, 0);
+    assert.equal((await as(tab1).get(`/api/remunerations/${mine._id}/pdf`)).status, 404);
+    assert.equal((await bill(tab1, doc)).body.data._id, mine._id);
+    assert.equal((await as(tab1).get("/api/remunerations")).body.data.length, 1);
   });
 
   it("is private to its teacher", async () => {

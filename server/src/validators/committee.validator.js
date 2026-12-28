@@ -43,7 +43,18 @@ const chairmanChangeSchema = z.object({
   newTeacherId: objectId,
 });
 
+// Printed on the bill form.
+const billDetails = {
+  nameBangla: z.string().trim().max(120).optional(),
+  designation: z.string().trim().max(120).optional(),
+  address: z.string().trim().max(300).optional(),
+};
+const teacherUpdateSchema = z.object(billDetails).refine((value) => Object.keys(value).length > 0, {
+  message: "At least one field is required",
+});
+
 const teacherCreateSchema = z.object({
+  ...billDetails,
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().toLowerCase().email().max(254),
   phone: z.string().trim().max(20).optional(),
@@ -68,4 +79,5 @@ export {
   teacherCreateSchema,
   teachersBulkSchema,
   teachersCreateUnion,
+  teacherUpdateSchema,
 };

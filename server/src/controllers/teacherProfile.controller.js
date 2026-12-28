@@ -80,6 +80,9 @@ async function shapeProfile(teacher) {
     id: String(teacher._id),
     name: teacher.name,
     email: teacher.email,
+    nameBangla: teacher.nameBangla || null,
+    designation: teacher.designation || null,
+    address: teacher.address || null,
     phone: teacher.phone || null,
     photo: teacher.photo || null,
     status: teacher.status,
@@ -94,7 +97,7 @@ async function shapeProfile(teacher) {
 async function getProfile(req, res, next) {
   try {
     const teacher = await Teacher.findById(req.user.sub).select(
-      "+nid name email phone photo status mustChangePassword createdAt",
+      "+nid name nameBangla designation address email phone photo status mustChangePassword createdAt",
     );
     if (!teacher || teacher.status !== "active") {
       const err = new Error("Unauthorized");
@@ -111,7 +114,7 @@ async function getProfile(req, res, next) {
 // Email changes go through the verified request/confirm flow.
 async function updateProfile(req, res, next) {
   try {
-    const teacher = await Teacher.findById(req.user.sub).select("+nid status");
+    const teacher = await Teacher.findById(req.user.sub).select("+nid");
     if (!teacher || teacher.status !== "active") {
       const err = new Error("Unauthorized");
       err.status = 401;

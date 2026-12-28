@@ -40,6 +40,7 @@ export default function TeachersPanel() {
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [chairmanId, setChairmanId] = useState(() => sessionStorage.getItem("chairmanTeacherId") || null);
 
@@ -105,10 +106,13 @@ export default function TeachersPanel() {
       title: "Name",
       sort: (row) => row.name,
       render: (row) => (
-        <span className="flex flex-wrap items-center gap-2 font-semibold">
-          {row.name}
-          {chairmanId && row.id === chairmanId && <Badge tone="info">Department Chairman</Badge>}
-        </span>
+        <>
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {row.name}
+            {chairmanId && row.id === chairmanId && <Badge tone="info">Department Chairman</Badge>}
+          </span>
+          <span className="text-muted">{row.nameBangla || "No Bangla name yet"}</span>
+        </>
       ),
     },
     {
@@ -116,6 +120,12 @@ export default function TeachersPanel() {
       title: "Email",
       sort: (row) => row.email,
       render: (row) => <span className="break-all">{row.email}</span>,
+    },
+    {
+      key: "designation",
+      title: "Designation",
+      render: (row) => row.designation || "—",
+      sort: (row) => row.designation,
     },
     { key: "phone", title: "Phone", render: (row) => row.phone || "—" },
     {
@@ -125,6 +135,9 @@ export default function TeachersPanel() {
       align: "right",
       render: (row) => (
         <div className="flex flex-wrap gap-2 md:justify-end">
+          <button type="button" onClick={() => setEditing(row)} className={ghostButtonClass}>
+            Edit
+          </button>
           <button type="button" onClick={() => handleCopyEmail(row.id, row.email)} className={ghostButtonClass}>
             {copiedId === row.id ? "Copied" : "Copy email"}
           </button>
@@ -165,11 +178,22 @@ export default function TeachersPanel() {
           rowKey={(row) => row.id}
           empty="No teachers yet. Create the first teacher profile."
           searchLabel="Search by name, email or phone"
-          searchText={(row) => `${row.name} ${row.email} ${row.phone || ""}`}
+          searchText={(row) => `${row.name} ${row.nameBangla || ""} ${row.email} ${row.phone || ""}`}
         />
       )}
 
       {showCreate && <CreateTeacherModal onClose={() => setShowCreate(false)} onCreated={load} />}
+
+      {editing && (
+        <EditTeacherModal
+          teacher={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setTeachers((rows) => rows.map((row) => (row.id === saved.id ? { ...row, ...saved } : row)));
+            setEditing(null);
+          }}
+        />
+      )}
 
       {pendingDelete && (
         <PasswordDialog
@@ -191,11 +215,72 @@ export default function TeachersPanel() {
   );
 }
 
+const EMPTY_DETAILS = { nameBangla: "", designation: "", address: "" };
+const trimmed = (details) => Object.fromEntries(Object.entries(details).map(([key, value]) => [key, value.trim()]));
+
+// What the bill form prints about a teacher.
+function BillDetails({ values, onChange }) {
+  return [
+    ["nameBangla", "Name in Bangla", "ড. যুগল কৃষ্ণ দাস", 120],
+    ["designation", "Designation in Bangla", "অধ্যাপক", 120],
+    ["address", "Full address in Bangla", "বিভাগ, বিশ্ববিদ্যালয়, সাভার, ঢাকা", 300],
+  ].map(([key, label, placeholder, maxLength]) => (
+    <Field key={key} id={`t-${key}`} label={label} required>
+      <input
+        id={`t-${key}`}
+        type="text"
+        placeholder={placeholder}
+        autoComplete="off"
+        maxLength={maxLength}
+        value={values[key]}
+        onChange={(event) => onChange({ ...values, [key]: event.target.value })}
+        required
+        className={inputClass}
+      />
+    </Field>
+  ));
+}
+
+function EditTeacherModal({ teacher, onClose, onSaved }) {
+  const { nameBangla = "", designation = "", address = "" } = teacher;
+  const [details, setDetails] = useState({ nameBangla, designation, address });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await api.patch(`/api/admin/teachers/${teacher.id}`, trimmed(details));
+      onSaved(data.data);
+    } catch (err) {
+      setError(serverError(err, "Could not save the teacher's details"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Edit ${teacher.name}`} subtitle="These are printed on the teacher's bill." onClose={onClose}>
+      <form onSubmit={submit}>
+        <BillDetails values={details} onChange={setDetails} />
+        <ErrorBanner>{error}</ErrorBanner>
+        <DialogActions onCancel={onClose}>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy ? "Saving…" : "Save details"}
+          </button>
+        </DialogActions>
+      </form>
+    </Modal>
+  );
+}
+
 function CreateTeacherModal({ onClose, onCreated }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [tempPassword, setTempPassword] = useState("");
+  const [details, setDetails] = useState(EMPTY_DETAILS);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -204,6 +289,10 @@ function CreateTeacherModal({ onClose, onCreated }) {
     setError("");
     if (!name.trim()) {
       setError("Enter the teacher's name.");
+      return;
+    }
+    if (Object.values(trimmed(details)).includes("")) {
+      setError("Enter the teacher's Bangla name, designation and address.");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -218,6 +307,7 @@ function CreateTeacherModal({ onClose, onCreated }) {
     try {
       await api.post("/api/admin/teachers", {
         name: name.trim(),
+        ...trimmed(details),
         email: email.trim().toLowerCase(),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
         tempPassword,
@@ -250,6 +340,7 @@ function CreateTeacherModal({ onClose, onCreated }) {
             className={inputClass}
           />
         </Field>
+        <BillDetails values={details} onChange={setDetails} />
         <Field id="t-email" label="Email" required>
           <input
             id="t-email"

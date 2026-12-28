@@ -104,6 +104,9 @@ export default function Profile() {
         ) : (
           <>
             <DetailRow label="Name" value={profile.name} />
+            <DetailRow label="Name in Bangla" value={profile.nameBangla || "Not set"} />
+            <DetailRow label="Designation" value={profile.designation || "Not set"} />
+            <DetailRow label="Address" value={profile.address || "Not set"} />
             <DetailRow label="Email" value={profile.email} />
             <DetailRow label="Phone" value={profile.phone || "Not set"} />
             <DetailRow label="NID" value={profile.nidMasked || "Not set"} />
@@ -121,12 +124,18 @@ export default function Profile() {
               type="button"
               onClick={() => {
                 setNotice("");
-                setForm({ name: profile.name, phone: profile.phone || "" });
+                setForm({
+                  name: profile.name,
+                  phone: profile.phone || "",
+                });
               }}
               className={`${primaryButtonClass} my-3`}
             >
               Update profile
             </button>
+            <p className="mb-3 text-sm text-muted">
+              The admin sets your Bangla name, designation and address. They are printed on your bill.
+            </p>
           </>
         )}
       </Card>

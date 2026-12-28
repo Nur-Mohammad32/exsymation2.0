@@ -20,4 +20,10 @@ const routineSchema = periodSchema.extend({
 const availabilitySchema = periodSchema.extend({ exclude: objectId.optional() });
 const kindSchema = z.object({ kind: z.enum(["theory", "lab"]) }).loose();
 
-export { routineSchema, availabilitySchema, kindSchema };
+const copySchema = kindSchema.extend({
+  session: objectId,
+  semester: z.coerce.number().int().min(1).max(10),
+  copy: z.enum(["invigilator", "student"]),
+});
+
+export { routineSchema, availabilitySchema, kindSchema, copySchema };

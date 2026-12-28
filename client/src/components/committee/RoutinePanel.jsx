@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import api from "../../api/client.js";
+import RoutineCopies from "../RoutineCopies.jsx";
 import {
   Badge,
   ConfirmDialog,
@@ -234,7 +235,10 @@ function Routine({ committee, kind, publishing }) {
       const res = isPublish
         ? await api.post(`${base}/routines/${kind}/publish`)
         : await api.delete(`${base}/routines/${asking._id}`);
-      saved(res.data.data, isPublish ? "Routine published." : "Exam deleted.");
+      saved(
+        res.data.data,
+        isPublish ? "Routine published. Its invigilators were sent the Invigilator Copy." : "Exam deleted.",
+      );
     } catch (err) {
       setAskError(serverError(err, "That did not work"));
     } finally {
@@ -250,6 +254,9 @@ function Routine({ committee, kind, publishing }) {
   if (error) return <ErrorBanner>{error}</ErrorBanner>;
   if (!data) return <Loading>Loading the routine…</Loading>;
   const drafts = data.routines.filter((row) => row.status === "draft").length;
+  const semesters = [
+    ...new Set(data.routines.filter((row) => row.status === "published").map((row) => row.semester)),
+  ].sort((a, b) => a - b);
   const columns = [
     {
       key: "time",
@@ -352,6 +359,23 @@ function Routine({ committee, kind, publishing }) {
           empty={`No ${kind} exams have been scheduled yet.`}
         />
       </Section>
+      {(publishing || !canEdit) && semesters.length > 0 && (
+        <Section title="PDF copies">
+          <p className="mb-3 text-sm text-muted">
+            Every invigilator already has the Invigilator Copy on their own dashboard. Download the Student Copy to
+            share it with students; it does not name the invigilators.
+          </p>
+          <RoutineCopies
+            rows={semesters.map((semester) => ({
+              session: committee.session._id,
+              batch: committee.session.batch,
+              semester,
+              kind,
+            }))}
+            copies={["invigilator", "student"]}
+          />
+        </Section>
+      )}
 
       {form && (
         <RoutineForm
@@ -377,7 +401,7 @@ function Routine({ committee, kind, publishing }) {
           onClose={() => setAsking(null)}
         >
           {asking === "publish"
-            ? `${drafts} draft ${drafts === 1 ? "exam" : "exams"} will be published, and the invigilators will see their duties.`
+            ? `${drafts} draft ${drafts === 1 ? "exam" : "exams"} will be published. Every invigilator gets the Invigilator Copy, and you can download the Student Copy.`
             : "It will be removed from the routine, and its invigilators will be free at that time."}
         </ConfirmDialog>
       )}

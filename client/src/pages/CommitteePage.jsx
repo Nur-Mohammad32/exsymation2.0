@@ -8,10 +8,10 @@ import RoutinePanel from "../components/committee/RoutinePanel.jsx";
 import { Badge, EmptyNote, ErrorBanner, statusTone } from "../components/chairman/ui.jsx";
 import { termLabel } from "../components/chairman/semesterTerms.js";
 
-// The work of one committee: groups, each with its own views. A panel stays open while
+// The work of one committee. The main menu links to each group, and its views are tabs here. A panel stays open while
 // moving between the views of its group, so nothing typed is lost.
 const GROUPS = [
-  { key: "overview", label: "Overview", Panel: CommitteeOverview },
+  { key: "overview", Panel: CommitteeOverview },
   {
     key: "assignments",
     label: "Committee Assignments",
@@ -77,17 +77,8 @@ export default function CommitteePage() {
         <span className="text-sm text-[#b9b9c2]">{termLabel(committee.semester)}</span>
       </div>
       <ErrorBanner>{committeeError}</ErrorBanner>
-      <Tabs
-        label="Committee work"
-        items={groups.map((item) => ({
-          to: item.key === "overview" ? base : `${base}/${item.key}`,
-          label: item.label,
-          nested: item.key !== "overview",
-        }))}
-      />
       {views?.length > 1 && (
         <Tabs
-          sub
           label={group.label}
           items={views.map((item) => ({ to: `${base}/${group.key}/${item.key}`, label: item.label }))}
         />

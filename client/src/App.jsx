@@ -12,7 +12,7 @@ import ChangePassword from "./pages/ChangePassword.jsx";
 import CommitteeList from "./pages/CommitteeList.jsx";
 import CommitteePage from "./pages/CommitteePage.jsx";
 import CurrentCourses from "./pages/CurrentCourses.jsx";
-import DepartmentOverview from "./pages/DepartmentOverview.jsx";
+import DepartmentOverview from "./components/chairman/OverviewPanel.jsx";
 import Documents from "./pages/Documents.jsx";
 import Landing from "./pages/Landing.jsx";
 import Profile from "./pages/Profile.jsx";

@@ -150,7 +150,7 @@ function Shell() {
       onDismiss={dismiss}
       onLogout={logout}
     >
-      <Outlet context={{ notifications, allNotifications, dismiss, committees, committeeError, loadCommittees }} />
+      <Outlet context={{ notifications, dismiss, committees, committeeError, loadCommittees }} />
     </AppShell>
   );
 }

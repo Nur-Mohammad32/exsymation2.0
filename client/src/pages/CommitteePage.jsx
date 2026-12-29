@@ -1,6 +1,5 @@
 import { Link, Navigate, useOutletContext, useParams } from "react-router-dom";
 
-import { RecentNotifications } from "../components/Notifications.jsx";
 import Tabs from "../components/Tabs.jsx";
 import CommitteeOverview from "../components/committee/CommitteeOverview.jsx";
 import ExaminersPanel from "../components/committee/ExaminersPanel.jsx";
@@ -48,7 +47,7 @@ const GROUPS = [
 ];
 
 export default function CommitteePage() {
-  const { committees, committeeError, loadCommittees, notifications, dismiss } = useOutletContext();
+  const { committees, committeeError, loadCommittees } = useOutletContext();
   const { committeeId, group: groupKey = "overview", view: viewKey } = useParams();
 
   if (committees === null) return <Loading>Loading your committees…</Loading>;
@@ -77,7 +76,6 @@ export default function CommitteePage() {
         <Badge tone={statusTone(committee.status)}>{committee.status}</Badge>
         <span className="text-sm text-muted">{termLabel(committee.semester)}</span>
       </div>
-      {group.key === "overview" && <RecentNotifications rows={notifications} onDismiss={dismiss} />}
       <ErrorBanner>{committeeError}</ErrorBanner>
       {views?.length > 1 && (
         <Tabs

@@ -38,6 +38,12 @@ function PersonCell({ label, row, teachers, onChange }) {
     onChange({ ...row, teacher, name: untouched && teacher ? nameOf(teacher) : row.name });
   }
 
+  // Picking a name fills it in and links that teacher's account.
+  function pick(event) {
+    const teacher = teachers.find((item) => item._id === event.target.value);
+    onChange({ ...row, teacher: teacher._id, name: teacher.name });
+  }
+
   // Typing a teacher's exact name links their account.
   function link(event) {
     if (row.teacher || event.target.dataset.before === row.name) return;
@@ -45,20 +51,32 @@ function PersonCell({ label, row, teachers, onChange }) {
     if (found.length === 1) onChange({ ...row, teacher: found[0]._id });
   }
 
+  const picked = teachers.find((item) => item._id === row.teacher && item.name === row.name)?._id || "";
   const listed = !row.teacher || teachers.some((item) => item._id === row.teacher);
   return (
     <div className="flex flex-col gap-1.5">
-      <input
-        aria-label={label}
-        value={row.name}
-        maxLength={300}
-        onFocus={(event) => {
-          event.target.dataset.before = row.name;
-        }}
-        onBlur={link}
-        onChange={(event) => onChange({ ...row, name: event.target.value })}
-        className={cellInput}
-      />
+      {/* The box to type in covers the dropdown except for its arrow, so a name can be picked or typed. */}
+      <div className="relative">
+        <input
+          aria-label={label}
+          value={row.name}
+          maxLength={300}
+          onFocus={(event) => {
+            event.target.dataset.before = row.name;
+          }}
+          onBlur={link}
+          onChange={(event) => onChange({ ...row, name: event.target.value })}
+          className="absolute inset-y-0 left-0 z-10 w-[calc(100%-2rem)] rounded-l-md border border-r-0 border-line-field bg-field px-2 text-sm"
+        />
+        <select aria-label={`${label}, choose a teacher`} value={picked} onChange={pick} className={cellInput}>
+          <option value="" hidden />
+          {teachers.map((item) => (
+            <option key={item._id} value={item._id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <select aria-label={`${label}, account`} value={row.teacher} onChange={choose} className={cellInput}>
         <option value="">No account, will not receive it</option>
         {!listed && <option value={row.teacher}>Inactive teacher</option>}

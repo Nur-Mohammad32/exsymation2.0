@@ -28,7 +28,7 @@ const order = (a, b) =>
   String(b.session?.batch).localeCompare(String(a.session?.batch), undefined, { numeric: true }) ||
   b.semester - a.semester;
 
-function Committee({ row, myId, updates }) {
+function Committee({ row, myId }) {
   const role = SLOTS.find(([slot]) => row[slot]?._id === myId)?.[1] || "Former chairman";
   const people = SLOTS.filter(([slot]) => row[slot]);
 
@@ -52,23 +52,11 @@ function Committee({ row, myId, updates }) {
           value={row[slot]._id === myId ? `${row[slot].name} (you)` : row[slot].name}
         />
       ))}
-      {updates.length > 0 && (
-        <>
-          <h4 className="mb-1 mt-4 text-sm font-bold">Latest updates</h4>
-          <ul className="space-y-2 text-sm">
-            {updates.slice(0, 3).map((update) => (
-              <li key={update._id}>
-                {update.body} <span className="whitespace-nowrap text-muted">{formatDate(update.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </Card>
   );
 }
 
-function Group({ title, rows, empty, ...rest }) {
+function Group({ title, rows, empty, myId }) {
   return (
     <Section title={title} count={rows.length}>
       {rows.length === 0 ? (
@@ -76,12 +64,7 @@ function Group({ title, rows, empty, ...rest }) {
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {[...rows].sort(order).map((row) => (
-            <Committee
-              key={row._id}
-              row={row}
-              myId={rest.myId}
-              updates={rest.updates.filter((update) => update.link === `/committees/${row._id}`)}
-            />
+            <Committee key={row._id} row={row} myId={myId} />
           ))}
         </div>
       )}
@@ -91,10 +74,9 @@ function Group({ title, rows, empty, ...rest }) {
 
 export default function CommitteeList() {
   const { user } = useAuth();
-  const { committees, committeeError, allNotifications } = useOutletContext();
+  const { committees, committeeError } = useOutletContext();
   if (committees === null) return <Loading>Loading your committees…</Loading>;
   const isActive = (row) => row.status === "active";
-  const shared = { myId: user.id, updates: allNotifications };
   const closed = committees.filter((row) => !isActive(row));
 
   return (
@@ -105,10 +87,10 @@ export default function CommitteeList() {
           title="Active committees"
           rows={committees.filter(isActive)}
           empty="You are not on an active exam committee."
-          {...shared}
+          myId={user.id}
         />
       )}
-      {closed.length > 0 && <Group title="Closed committees" rows={closed} {...shared} />}
+      {closed.length > 0 && <Group title="Closed committees" rows={closed} myId={user.id} />}
     </div>
   );
 }

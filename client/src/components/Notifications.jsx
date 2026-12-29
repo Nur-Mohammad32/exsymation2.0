@@ -16,7 +16,7 @@ function Rows({ rows, onDismiss, onOpen }) {
                 to={row.link}
                 onClick={() => {
                   onDismiss(row._id);
-                  onOpen?.();
+                  onOpen();
                 }}
                 className={linkClass}
               >
@@ -91,20 +91,5 @@ export default function NotificationMenu({ rows, onDismiss }) {
         </section>
       )}
     </div>
-  );
-}
-
-// The newest ones, at the top of a dashboard.
-export function RecentNotifications({ rows, onDismiss }) {
-  if (rows.length === 0) return null;
-  return (
-    <section className="mb-8 rounded-lg border border-info-line bg-surface" aria-label="New notifications">
-      <h2 className="flex items-center gap-2 border-b border-line px-4 py-3 text-base font-bold">
-        <Icon name="bell" className="h-5 w-5 text-accent-ink" />
-        New notifications
-      </h2>
-      <Rows rows={rows.slice(0, 3)} onDismiss={onDismiss} />
-      {rows.length > 3 && <p className="border-t border-line px-4 py-2.5 text-sm text-muted">{rows.length - 3} more</p>}
-    </section>
   );
 }

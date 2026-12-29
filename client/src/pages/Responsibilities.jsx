@@ -1,6 +1,3 @@
-import { useOutletContext } from "react-router-dom";
-
-import { RecentNotifications } from "../components/Notifications.jsx";
 import RoutineCopies from "../components/RoutineCopies.jsx";
 import useMine from "../components/useMine.js";
 import { EmptyNote, ErrorBanner, Loading, Section, formatDate } from "../components/ui/index.jsx";
@@ -28,7 +25,6 @@ function Duties({ title, rows, empty }) {
 }
 
 export default function Responsibilities() {
-  const { notifications, dismiss } = useOutletContext();
   const { data, error, loading } = useMine("/api/me/profile/duties", "Could not load your responsibilities");
 
   const today = new Date().setHours(0, 0, 0, 0);
@@ -46,7 +42,6 @@ export default function Responsibilities() {
 
   return (
     <div>
-      <RecentNotifications rows={notifications} onDismiss={dismiss} />
       <ErrorBanner>{error}</ErrorBanner>
       {loading && <Loading>Loading your responsibilities…</Loading>}
       {data && (

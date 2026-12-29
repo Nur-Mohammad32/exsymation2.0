@@ -131,9 +131,7 @@ function RoutineForm({ kind, base, routine, courses, limits, onClose, onSaved })
             Invigilators · {chosen.length} selected, {range} needed to publish
           </legend>
           {!teachers ? (
-            <EmptyNote>
-              {periodReady ? "Checking who is free…" : "Enter the date and time first to see who is free."}
-            </EmptyNote>
+            <EmptyNote>{periodReady ? "Checking who is free…" : "No date and time set."}</EmptyNote>
           ) : (
             <div className="grid max-h-60 gap-1 overflow-y-auto rounded-md border border-line-strong p-3 sm:grid-cols-2">
               {teachers.map((teacher) => {
@@ -361,10 +359,6 @@ function Routine({ committee, kind, publishing }) {
       </Section>
       {(publishing || !canEdit) && semesters.length > 0 && (
         <Section title="PDF copies">
-          <p className="mb-3 text-sm text-muted">
-            Every invigilator already has the Invigilator Copy on their own dashboard. Download the Student Copy to
-            share it with students; it does not name the invigilators.
-          </p>
           <RoutineCopies
             rows={semesters.map((semester) => ({
               session: committee.session._id,
@@ -401,7 +395,7 @@ function Routine({ committee, kind, publishing }) {
           onClose={() => setAsking(null)}
         >
           {asking === "publish"
-            ? `${drafts} draft ${drafts === 1 ? "exam" : "exams"} will be published. Every invigilator gets the Invigilator Copy, and you can download the Student Copy.`
+            ? `${drafts} draft ${drafts === 1 ? "exam" : "exams"} will be published. Every invigilator gets the Invigilator Copy.`
             : "It will be removed from the routine, and its invigilators will be free at that time."}
         </ConfirmDialog>
       )}

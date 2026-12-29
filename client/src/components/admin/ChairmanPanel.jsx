@@ -8,7 +8,6 @@ import {
   ErrorBanner,
   Field,
   Loading,
-  PageIntro,
   Section,
   formatDate,
   inputClass,
@@ -54,7 +53,6 @@ export default function ChairmanPanel() {
 
   return (
     <div>
-      <PageIntro>The teacher who manages the department. Only one teacher holds this role at a time.</PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
 
       {loading ? (
@@ -70,7 +68,7 @@ export default function ChairmanPanel() {
                 {current.startDate && <DetailRow label="In role since" value={formatDate(current.startDate)} />}
               </Card>
             ) : (
-              <EmptyNote>No active chairman. Choose one here.</EmptyNote>
+              <EmptyNote>No active chairman.</EmptyNote>
             )}
           </Section>
 

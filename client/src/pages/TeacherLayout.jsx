@@ -9,7 +9,6 @@ import ChangePassword from "./ChangePassword.jsx";
 
 const TEACHER = {
   title: "Teacher",
-  note: "Your own work as a teacher",
   items: [
     { to: "/courses", icon: "book", label: "Current courses" },
     { to: "/teacher", icon: "clipboard", label: "Current responsibilities" },
@@ -22,7 +21,6 @@ const TEACHER = {
 };
 const DEPARTMENT = {
   title: "Department Chairman",
-  note: "Managing the department",
   items: [
     { to: "/chairman", icon: "home", label: "Department overview" },
     { to: "/chairman/teachers", icon: "users", label: "Teachers" },
@@ -48,7 +46,6 @@ function committeeSections(committees, pathname) {
     const base = `/committees/${chaired._id}`;
     sections.push({
       title: "Exam Committee Chairman",
-      note: "Managing your exam committee",
       items: [
         { to: base, icon: "home", label: "Committee overview" },
         { to: `${base}/assignments`, icon: "clipboard", label: "Committee Assignments", nested: true },
@@ -64,7 +61,6 @@ function committeeSections(committees, pathname) {
     const base = `/committees/${joined._id}`;
     sections.push({
       title: "Exam Committee Member",
-      note: "View only",
       items: [
         { to: base, icon: "home", label: "Committee overview" },
         { to: `${base}/assignments`, icon: "clipboard", label: "Committee Assignments", nested: true },

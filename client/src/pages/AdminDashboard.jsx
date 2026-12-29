@@ -14,7 +14,6 @@ import TeachersPanel from "../components/admin/TeachersPanel.jsx";
 const SECTIONS = [
   {
     title: "Admin",
-    note: "Setting up the department",
     items: [
       { key: "", label: "Dashboard", icon: "home", Panel: OverviewPanel },
       { key: "teachers", label: "Teachers", icon: "users", Panel: TeachersPanel },
@@ -25,7 +24,6 @@ const SECTIONS = [
   },
   {
     title: "Examination",
-    note: "Examiners and payments",
     items: [
       {
         key: "course-teachers",

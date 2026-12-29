@@ -17,7 +17,7 @@ import { academicLevel, termLabel } from "../chairman/semesterTerms.js";
 const CLOSING = {
   completed: {
     label: "Mark as completed",
-    note: "Use this when the examination and result work is finished. You will no longer be able to edit it.",
+    note: "You will no longer be able to edit it.",
   },
   inactive: {
     label: "Mark as inactive",

@@ -133,22 +133,15 @@ export default function Profile() {
             >
               Update profile
             </button>
-            <p className="mb-3 text-sm text-muted">
-              The admin sets your Bangla name, designation and address. They are printed on your bill.
-            </p>
           </>
         )}
       </Card>
       <Section title="Password">
-        <p className="mb-3 text-sm text-muted">Use a password that you do not use anywhere else.</p>
         <Link to="/change-password" className={ghostButtonClass}>
           Change password
         </Link>
       </Section>
       <Section title="Sessions">
-        <p className="mb-3 text-sm text-muted">
-          If you signed in on a shared or lost device, you can sign out everywhere at once.
-        </p>
         <button type="button" onClick={() => setAsking(true)} className={dangerGhostButtonClass}>
           Logout all devices
         </button>

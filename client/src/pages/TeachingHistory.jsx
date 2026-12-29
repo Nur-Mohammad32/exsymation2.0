@@ -1,6 +1,6 @@
 import useMine from "../components/useMine.js";
 import DataTable from "../components/ui/Table.jsx";
-import { ErrorBanner, Loading, PageIntro } from "../components/ui/index.jsx";
+import { ErrorBanner, Loading } from "../components/ui/index.jsx";
 import { academicLevel } from "../components/chairman/semesterTerms.js";
 
 const COLUMNS = [
@@ -50,7 +50,6 @@ export default function TeachingHistory() {
 
   return (
     <div>
-      <PageIntro>Courses you taught or examined earlier, the newest academic session first.</PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {loading && <Loading>Loading your teaching history…</Loading>}
       {data && (
@@ -61,7 +60,7 @@ export default function TeachingHistory() {
           rowKey={(row) => row.id}
           searchText={data.data.length > 0 ? searchText : undefined}
           searchLabel="Search course, batch or session"
-          empty="Nothing yet. A course moves here when its batch leaves the semester or its examination is completed."
+          empty="No teaching history yet."
         />
       )}
     </div>

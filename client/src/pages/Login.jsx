@@ -26,7 +26,7 @@ export default function Login() {
     setError("");
     // Friendly client-side check: the API only accepts email format (not phone/numbers).
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("Enter a valid university email address (e.g. name@university.edu).");
+      setError("Enter a valid email address.");
       return;
     }
     if (!password) {
@@ -53,13 +53,13 @@ export default function Login() {
   }
 
   return (
-    <AuthPage title="Teacher sign in" intro="Use your university email to continue.">
+    <AuthPage title="Teacher sign in">
       <form onSubmit={onSubmit} noValidate>
         <Field id="email" label="Email" required>
           <input
             id="email"
             type="email"
-            placeholder="name@university.edu"
+            placeholder="Enter your email"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}

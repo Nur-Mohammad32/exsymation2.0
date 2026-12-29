@@ -10,7 +10,7 @@ import {
   Icon,
   Loading,
   Modal,
-  PageIntro,
+  PageAction,
   inputClass,
   primaryButtonClass,
   serverError,
@@ -61,16 +61,12 @@ export default function BatchesPanel() {
 
   return (
     <div>
-      <PageIntro
-        action={
-          <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
-            <Icon name="plus" />
-            Create batch
-          </button>
-        }
-      >
-        Student batches, the semester each one is in, and how many students it has.
-      </PageIntro>
+      <PageAction>
+        <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+          <Icon name="plus" />
+          Create batch
+        </button>
+      </PageAction>
 
       <ErrorBanner>{error}</ErrorBanner>
 
@@ -82,7 +78,7 @@ export default function BatchesPanel() {
           columns={COLUMNS}
           rows={batches}
           rowKey={(row) => row.id}
-          empty="No batches yet. Create the first one."
+          empty="No batches yet."
           searchLabel="Search by session or batch"
           searchText={(row) => `${row.session} ${row.batch}`}
         />
@@ -141,7 +137,7 @@ function CreateBatchModal({ onClose, onCreated, onError }) {
   }
 
   return (
-    <Modal title="Create batch" subtitle="Adds a new session batch." onClose={onClose}>
+    <Modal title="Create batch" onClose={onClose}>
       <form onSubmit={onSubmit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="b-session" label="Session" required className="">

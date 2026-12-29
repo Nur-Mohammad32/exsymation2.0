@@ -4,16 +4,7 @@ import { useOutletContext, useSearchParams } from "react-router-dom";
 import BillPanel from "../components/BillPanel.jsx";
 import useDocuments from "../components/useDocuments.js";
 import PdfViewer from "../components/committee/PdfViewer.jsx";
-import {
-  Badge,
-  Card,
-  EmptyNote,
-  ErrorBanner,
-  Loading,
-  PageIntro,
-  formatDate,
-  ghostButtonClass,
-} from "../components/ui/index.jsx";
+import { Badge, Card, EmptyNote, ErrorBanner, Loading, formatDate, ghostButtonClass } from "../components/ui/index.jsx";
 import { academicLevel } from "../components/chairman/semesterTerms.js";
 
 const linkOf = (id) => `/documents?open=${id}`;
@@ -33,14 +24,9 @@ export default function Documents() {
 
   return (
     <div>
-      <PageIntro>
-        Meeting minutes that name you. Generate your bill below each one, at the rates set by the admin.
-      </PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {!documents && !error && <Loading>Loading…</Loading>}
-      {documents?.length === 0 && (
-        <EmptyNote>Nothing yet. A কার্যবিবরণী appears here when one that names you is sent.</EmptyNote>
-      )}
+      {documents?.length === 0 && <EmptyNote>No কার্যবিবরণী yet.</EmptyNote>}
       {documents?.map((doc) => {
         const open = openId === doc._id;
         const isNew = notifications.some((row) => row.link === linkOf(doc._id));

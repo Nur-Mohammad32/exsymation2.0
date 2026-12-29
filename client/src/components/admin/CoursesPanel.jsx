@@ -10,7 +10,7 @@ import {
   Icon,
   Loading,
   Modal,
-  PageIntro,
+  PageAction,
   dangerGhostButtonClass,
   ghostButtonClass,
   inputClass,
@@ -164,16 +164,12 @@ export default function CoursesPanel() {
 
   return (
     <div>
-      <PageIntro
-        action={
-          <button type="button" onClick={() => setShowCreate(true)} disabled={loading} className={ghostButtonClass}>
-            <Icon name="plus" />
-            New course
-          </button>
-        }
-      >
-        The courses of each semester. A course belongs to one semester only.
-      </PageIntro>
+      <PageAction>
+        <button type="button" onClick={() => setShowCreate(true)} disabled={loading} className={ghostButtonClass}>
+          <Icon name="plus" />
+          New course
+        </button>
+      </PageAction>
 
       <Field id="semester" label="Semester" required className="mb-6 max-w-xs">
         <select
@@ -241,9 +237,7 @@ export default function CoursesPanel() {
                     className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-lg"
                   >
                     {matches.length === 0 ? (
-                      <li className="px-4 py-2.5 text-sm text-muted">
-                        No matching course. Courses already in a semester are not listed.
-                      </li>
+                      <li className="px-4 py-2.5 text-sm text-muted">No matching course.</li>
                     ) : (
                       matches.map((c) => (
                         <li key={c.id}>
@@ -310,8 +304,7 @@ export default function CoursesPanel() {
               onConfirm={handleRemove}
               onClose={() => setAsking(null)}
             >
-              {asking.course_name} will be taken out of {ordinal(semester)} Semester. The course itself is not deleted,
-              so you can add it again.
+              {asking.course_name} will be taken out of {ordinal(semester)} Semester. The course itself is not deleted.
             </ConfirmDialog>
           )}
         </>
@@ -372,7 +365,7 @@ function CreateCourseModal({ semester, onClose, onDone, onError }) {
   }
 
   return (
-    <Modal title="New course" subtitle="Adds a course to the course list." onClose={onClose}>
+    <Modal title="New course" onClose={onClose}>
       <form onSubmit={onSubmit} noValidate>
         <Field id="c-code" label="Course code" required>
           <input

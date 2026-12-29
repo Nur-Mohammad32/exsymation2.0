@@ -8,7 +8,6 @@ import {
   EmptyNote,
   ErrorBanner,
   Loading,
-  PageIntro,
   Section,
   formatDate,
   linkClass,
@@ -23,14 +22,6 @@ const SLOTS = [
   ["tabulator1", "Tabulator"],
   ["tabulator2", "Tabulator"],
 ];
-// What each role does in this system.
-const WORK = {
-  "Exam Committee Chairman":
-    "Assign the Second and Third Examiners and the tabulators, manage the exam routine, and send the কার্যবিবরণী.",
-  "Internal member": "Follow the examiner assignments and the exam routine of this committee.",
-  Tabulator: "Tabulate the results of both semesters.",
-  "Former chairman": "Your earlier work stays here for reference.",
-};
 
 const order = (a, b) =>
   String(b.session?.session).localeCompare(String(a.session?.session)) ||
@@ -51,8 +42,7 @@ function Committee({ row, myId, updates }) {
         </h3>
         <Badge tone={statusTone(row.status)}>{row.status}</Badge>
       </div>
-      <p className="font-semibold">{role}</p>
-      <p className="mb-3 text-sm text-muted">{WORK[role]}</p>
+      <p className="mb-3 font-semibold">{role}</p>
       <DetailRow label="Examination" value={`${academicLevel(row.semester)}, ${termLabel(row.semester)}`} />
       <DetailRow label="Duration" value={`${formatDate(row.start)} – ${formatDate(row.end)}`} />
       {people.map(([slot, label]) => (
@@ -109,7 +99,6 @@ export default function CommitteeList() {
 
   return (
     <div>
-      <PageIntro>Every exam committee you are on, your role in it and what changed.</PageIntro>
       <ErrorBanner>{committeeError}</ErrorBanner>
       {!committeeError && (
         <Group

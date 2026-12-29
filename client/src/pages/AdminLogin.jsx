@@ -49,7 +49,7 @@ export default function AdminLogin() {
   }
 
   return (
-    <AuthPage title="Admin sign in" intro="Use your admin username to continue.">
+    <AuthPage title="Admin sign in">
       <form onSubmit={onSubmit} noValidate>
         <Field id="username" label="Username" required>
           <input

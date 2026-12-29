@@ -104,11 +104,7 @@ export function RecentNotifications({ rows, onDismiss }) {
         New notifications
       </h2>
       <Rows rows={rows.slice(0, 3)} onDismiss={onDismiss} />
-      {rows.length > 3 && (
-        <p className="border-t border-line px-4 py-2.5 text-sm text-muted">
-          {rows.length - 3} more under the bell at the top of the page.
-        </p>
-      )}
+      {rows.length > 3 && <p className="border-t border-line px-4 py-2.5 text-sm text-muted">{rows.length - 3} more</p>}
     </section>
   );
 }

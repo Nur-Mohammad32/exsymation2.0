@@ -106,18 +106,13 @@ export function Card({ children, className = "" }) {
   return <div className={`rounded-lg border border-line bg-surface px-4 py-3 ${className}`}>{children}</div>;
 }
 
-// What a page is for, and its main action. The page title itself is in the top bar.
-export function PageIntro({ children, action }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <p className="max-w-2xl text-[15px] text-muted">{children}</p>
-      {action}
-    </div>
-  );
+// The main action of a page. The page title itself is in the top bar.
+export function PageAction({ children }) {
+  return <div className="mb-6 flex justify-end">{children}</div>;
 }
 
 // A labelled form control. `children` is the control and must have the same id.
-export function Field({ id, label, required = false, hint, className = "mb-4", children }) {
+export function Field({ id, label, required = false, className = "mb-4", children }) {
   return (
     <div className={className}>
       <label className={labelClass} htmlFor={id}>
@@ -132,11 +127,6 @@ export function Field({ id, label, required = false, hint, className = "mb-4", c
         )}
       </label>
       {children}
-      {hint && (
-        <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
-          {hint}
-        </p>
-      )}
     </div>
   );
 }

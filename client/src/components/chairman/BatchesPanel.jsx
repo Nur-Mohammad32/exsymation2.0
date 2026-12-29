@@ -10,7 +10,6 @@ import {
   EmptyNote,
   ErrorBanner,
   Loading,
-  PageIntro,
   SearchInput,
   Section,
   formatDate,
@@ -150,7 +149,6 @@ export default function BatchesPanel() {
 
   return (
     <div>
-      <PageIntro>Review running batches, semester courses, examiner assignments, and routines.</PageIntro>
       <div className="mb-4 flex flex-wrap gap-3">
         <SearchInput label="Search by session or batch" value={query} onChange={setQuery} />
         <div className="w-full sm:w-44">

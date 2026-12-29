@@ -13,7 +13,7 @@ import {
   Icon,
   Loading,
   Modal,
-  PageIntro,
+  PageAction,
   Section,
   dangerGhostButtonClass,
   formatDate,
@@ -224,20 +224,16 @@ export default function CommitteesPanel() {
 
   return (
     <div>
-      <PageIntro
-        action={
-          <button
-            type="button"
-            onClick={() => setForm({ mode: "create", committee: null })}
-            className={primaryButtonClass}
-          >
-            <Icon name="plus" />
-            Create committee
-          </button>
-        }
-      >
-        Create exam committees, change their members, and close them when the work is done.
-      </PageIntro>
+      <PageAction>
+        <button
+          type="button"
+          onClick={() => setForm({ mode: "create", committee: null })}
+          className={primaryButtonClass}
+        >
+          <Icon name="plus" />
+          Create committee
+        </button>
+      </PageAction>
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <div>
@@ -542,12 +538,7 @@ function CommitteeForm({ mode, committee, batches, teachers, onClose, onSaved })
   }
 
   return (
-    <Modal
-      wide
-      title={isEdit ? "Edit exam committee" : "Create exam committee"}
-      subtitle={isEdit ? "Update the committee members or schedule." : "Appoint members and define the committee term."}
-      onClose={onClose}
-    >
+    <Modal wide title={isEdit ? "Edit exam committee" : "Create exam committee"} onClose={onClose}>
       <form onSubmit={onSubmit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="cm-session" label="Session / batch" required className="">
@@ -631,16 +622,8 @@ function CommitteeForm({ mode, committee, batches, teachers, onClose, onSaved })
               </option>
             ))}
           </select>
-          <p className="mt-2 text-xs text-muted">
-            Only eligible teachers are listed. A teacher can chair a batch only once and can be on only one active
-            committee at a time, and each committee serves a fixed two-semester term (Semester {semester} &amp;{" "}
-            {Number(semester) + 1}).
-          </p>
           {!chairmenLoading && session && eligibleChairmen.length === 0 && (
-            <p className="mt-2 text-sm text-warning-ink">
-              No eligible chairman remains. Every active teacher has already chaired this batch or is on another active
-              committee.
-            </p>
+            <p className="mt-2 text-sm text-warning-ink">No eligible chairman remains.</p>
           )}
         </div>
 

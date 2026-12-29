@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAdminAuth } from "../../auth/AdminAuthContext.jsx";
-import { Card, ErrorBanner, Field, PageIntro, PasswordInput, primaryButtonClass } from "../ui/index.jsx";
+import { Card, ErrorBanner, Field, PasswordInput, primaryButtonClass } from "../ui/index.jsx";
 
 export default function ChangePasswordPanel() {
   const { changePassword } = useAdminAuth();
@@ -46,7 +46,6 @@ export default function ChangePasswordPanel() {
 
   return (
     <div className="max-w-lg">
-      <PageIntro>You will be signed out and must sign in again with the new password.</PageIntro>
       <Card className="py-5">
         <form onSubmit={onSubmit} noValidate>
           <Field id="cp-current" label="Current password" required>
@@ -58,11 +57,10 @@ export default function ChangePasswordPanel() {
               required
             />
           </Field>
-          <Field id="cp-new" label="New password" required hint="At least 8 characters.">
+          <Field id="cp-new" label="New password" required>
             <PasswordInput
               id="cp-new"
               autoComplete="new-password"
-              aria-describedby="cp-new-hint"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required

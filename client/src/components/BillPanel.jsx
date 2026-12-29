@@ -31,21 +31,12 @@ export default function BillPanel({ doc, onChanged }) {
   return (
     <div>
       <ErrorBanner>{error}</ErrorBanner>
-      {doc.replaced && (
-        <EmptyNote>A corrected version has replaced this document, so no new bill can be made from it.</EmptyNote>
-      )}
+      {doc.replaced && <EmptyNote>A corrected version has replaced this document.</EmptyNote>}
       {bill && (
         <>
-          {!bill.complete && (
-            <Warning>
-              Some rates or quantities are not set yet, so those amounts and the total are left blank on the form.
-            </Warning>
-          )}
+          {!bill.complete && <Warning>Some rates or quantities are not set yet.</Warning>}
           {!(bill.header.nameBangla && bill.header.designation && bill.header.address) && (
-            <p className="mb-3 text-sm text-muted">
-              Your Bangla name, designation or address is missing on the form. Ask the admin to add it, then generate
-              the bill again.
-            </p>
+            <p className="mb-3 text-sm text-muted">Your Bangla name, designation or address is missing.</p>
           )}
           <div className="mb-3 overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-left text-sm">

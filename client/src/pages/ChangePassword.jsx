@@ -7,7 +7,6 @@ import {
   Card,
   ErrorBanner,
   Field,
-  PageIntro,
   PasswordInput,
   ghostButtonClass,
   inputClass,
@@ -50,9 +49,6 @@ export default function ChangePassword() {
     }
   }
 
-  const intro = mustChangePassword
-    ? "Your account requires a password change before continuing. You will sign in again with the new password."
-    : "You will be signed out and must sign in again with the new password.";
   const form = (
     <>
       <form onSubmit={onSubmit} noValidate>
@@ -76,11 +72,10 @@ export default function ChangePassword() {
             required
           />
         </Field>
-        <Field id="next" label="New password" required hint="At least 8 characters.">
+        <Field id="next" label="New password" required>
           <PasswordInput
             id="next"
             autoComplete="new-password"
-            aria-describedby="next-hint"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
@@ -104,15 +99,10 @@ export default function ChangePassword() {
   );
 
   if (mustChangePassword) {
-    return (
-      <AuthPage title="Change password" intro={intro}>
-        {form}
-      </AuthPage>
-    );
+    return <AuthPage title="Change password">{form}</AuthPage>;
   }
   return (
     <div className="max-w-lg">
-      <PageIntro>{intro}</PageIntro>
       <Card className="py-5">{form}</Card>
     </div>
   );

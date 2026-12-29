@@ -22,11 +22,10 @@ function Count({ value, small }) {
 function Menu({ sections, collapsed, onOpen }) {
   return (
     <nav aria-label="Main menu" className={collapsed ? "px-2" : "px-3"}>
-      {sections.map(({ title, note, items }) => (
+      {sections.map(({ title, items }) => (
         <section key={title} aria-label={title} className="mb-3 border-b border-line pb-3 last:border-0">
           <div className={collapsed ? "sr-only" : "px-3 pb-1.5 pt-1"}>
             <h2 className="text-sm font-bold">{title}</h2>
-            {note && <p className="text-xs text-muted">{note}</p>}
           </div>
           {items.map((item) => (
             <Link
@@ -58,7 +57,7 @@ function Menu({ sections, collapsed, onOpen }) {
 }
 
 // The frame around every signed-in page, for every role: menu, top bar and content.
-// sections: null while they are loading, or [{ title, note, items: [{ to, label, icon, active, count }] }]
+// sections: null while they are loading, or [{ title, items: [{ to, label, icon, active, count }] }]
 export default function AppShell({
   sections,
   title,

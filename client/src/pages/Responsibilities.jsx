@@ -1,6 +1,5 @@
 import { useOutletContext } from "react-router-dom";
 
-import { useAuth } from "../auth/AuthContext.jsx";
 import { RecentNotifications } from "../components/Notifications.jsx";
 import RoutineCopies from "../components/RoutineCopies.jsx";
 import useMine from "../components/useMine.js";
@@ -29,7 +28,6 @@ function Duties({ title, rows, empty }) {
 }
 
 export default function Responsibilities() {
-  const { user } = useAuth();
   const { notifications, dismiss } = useOutletContext();
   const { data, error, loading } = useMine("/api/me/profile/duties", "Could not load your responsibilities");
 
@@ -48,9 +46,6 @@ export default function Responsibilities() {
 
   return (
     <div>
-      <p className="mb-6 text-[15px] text-muted">
-        Welcome, <strong className="text-ink">{user?.name || "Teacher"}</strong>. These are your current duties.
-      </p>
       <RecentNotifications rows={notifications} onDismiss={dismiss} />
       <ErrorBanner>{error}</ErrorBanner>
       {loading && <Loading>Loading your responsibilities…</Loading>}
@@ -77,9 +72,6 @@ export default function Responsibilities() {
           />
           {routines.size > 0 && (
             <Section title="My exam routine" count={routines.size}>
-              <p className="mb-3 text-sm text-muted">
-                The full routine of each exam you invigilate. It always shows the latest changes.
-              </p>
               <RoutineCopies rows={[...routines.values()]} copies={["invigilator"]} />
             </Section>
           )}

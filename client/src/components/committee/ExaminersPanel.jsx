@@ -80,21 +80,20 @@ function ExaminerForm({ row, which, teachers, onClose, onSave }) {
     >
       <form onSubmit={submit}>
         <DetailRow label="First Examiner" value={names(row.firstExaminers)} />
-        <p className="mb-4 mt-1 text-xs text-muted">
-          The First Examiner teaches the course. The admin records this under Course teachers.
-        </p>
         {which === "third" ? (
           <DetailRow label="Second Examiner" value={row.secondExaminer?.name || "Not assigned"} />
         ) : (
-          <TeacherSelect
-            id="second"
-            label="Second Examiner"
-            value={second}
-            onChange={setSecond}
-            teachers={options}
-            exclude={chosen}
-            optional
-          />
+          <div className="mt-4">
+            <TeacherSelect
+              id="second"
+              label="Second Examiner"
+              value={second}
+              onChange={setSecond}
+              teachers={options}
+              exclude={chosen}
+              optional
+            />
+          </div>
         )}
         {which === "third" && !canAddThird && !third && (
           <div className="mt-4">
@@ -157,7 +156,7 @@ function TabulatorForm({ committee, tabulators, teachers, onClose, onSave }) {
   }
 
   return (
-    <Modal title="Assign tabulators" subtitle="Two teachers who are not committee members" onClose={onClose}>
+    <Modal title="Assign tabulators" onClose={onClose}>
       <form onSubmit={submit}>
         <TeacherSelect
           id="tab1"
@@ -295,7 +294,7 @@ export default function ExaminersPanel({ committee, view, onChanged }) {
             rows={assignments}
             rowKey={(row) => `${row.semester}-${row.course._id}`}
             pageSize={25}
-            empty="No courses are listed for these semesters yet. The admin adds them."
+            empty="No courses are listed for these semesters yet."
           />
         </Section>
       )}

@@ -84,7 +84,7 @@ function SectionTable({ section, rows, teachers, onChange, readOnly }) {
     <div className="mb-6">
       <h3 className="mb-2 font-semibold">{section.title}</h3>
       {rows.length === 0 ? (
-        <p className="mb-2 text-sm text-muted">No rows. The document will say প্রযোজ্য নয়.</p>
+        <p className="mb-2 text-sm text-muted">No rows.</p>
       ) : (
         <div className="mb-2 overflow-x-auto rounded-lg border border-line bg-surface">
           <table className="w-full text-left text-sm">
@@ -322,7 +322,7 @@ export default function ProceedingsPanel({ committee, view }) {
         <EmptyNote>
           {progress === "not started"
             ? "The কার্যবিবরণী has not been generated yet."
-            : "The committee chairman is preparing the কার্যবিবরণী. If it names you, you will get it under কার্যবিবরণী in the menu."}
+            : "The কার্যবিবরণী is being prepared."}
         </EmptyNote>
       )}
 
@@ -330,17 +330,12 @@ export default function ProceedingsPanel({ committee, view }) {
         <EmptyNote>
           {published.length > 0
             ? "There is no draft in progress for this semester."
-            : "Generate the document first. It will appear here."}
+            : "The কার্যবিবরণী has not been generated yet."}
         </EmptyNote>
       )}
 
       {canEdit && !current && view === "generate" && (
         <Card className="mb-6">
-          <p className="mb-3 text-[15px] text-muted">
-            {published.length > 0
-              ? "The document has been sent. Generate a new version only if something needs correcting."
-              : "Creates a draft from the examiners, tabulators and published routines of this semester. Only you can see it until you send it."}
-          </p>
           <button type="button" onClick={generate} disabled={busy} className={primaryButtonClass}>
             {busy ? "Generating…" : published.length > 0 ? "Generate new version" : "Generate কার্যবিবরণী"}
           </button>
@@ -367,7 +362,7 @@ export default function ProceedingsPanel({ committee, view }) {
                 (current.status === "draft" ? (
                   <button
                     type="button"
-                    onClick={() => step("verify", "Finalized. You can send it now.")}
+                    onClick={() => step("verify", "Finalized.")}
                     disabled={busy || dirty || current.problems.length > 0}
                     className={primaryButtonClass}
                   >
@@ -398,21 +393,11 @@ export default function ProceedingsPanel({ committee, view }) {
               </ul>
             </Warning>
           )}
-          {dirty && (
-            <Warning>
-              You have unsaved changes. Save them to update the PDF
-              {current.status === "verified" && " and finalize it again"}.
-            </Warning>
-          )}
+          {dirty && <Warning>You have unsaved changes.</Warning>}
 
           {view === "send" && (
             <Section title="Will be sent to" count={current.recipients.length}>
-              <p className="text-sm">
-                {current.recipients.map((row) => row.name).join(", ") || "Nobody yet"}
-                <span className="mt-1 block text-muted">
-                  The teachers named in the document. Each gets one notification.
-                </span>
-              </p>
+              <p className="text-sm">{current.recipients.map((row) => row.name).join(", ") || "Nobody yet"}</p>
             </Section>
           )}
           {/* Hidden, not removed, so unsaved typing survives a look at another view. */}
@@ -423,7 +408,7 @@ export default function ProceedingsPanel({ committee, view }) {
               teachers={teachers}
               readOnly={busy}
               onDirty={setDirty}
-              onSave={(body) => run(() => api.put(`${base}/${current._id}`, body), "Saved. The preview is up to date.")}
+              onSave={(body) => run(() => api.put(`${base}/${current._id}`, body), "Saved.")}
             />
           </div>
           {view === "preview" && (

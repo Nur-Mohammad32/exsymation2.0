@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import api from "../../api/client.js";
-import { ErrorBanner, Loading, Notice, PageIntro, inputClass, primaryButtonClass, serverError } from "../ui/index.jsx";
+import { ErrorBanner, Loading, Notice, inputClass, primaryButtonClass, serverError } from "../ui/index.jsx";
 
 const UNIT_LABELS = { person: "per person", course: "per course", student: "per student", exam: "per exam" };
 
@@ -52,9 +52,6 @@ export default function RatesPanel() {
 
   return (
     <div className="max-w-3xl">
-      <PageIntro>
-        What each examination duty pays. Leave a rate empty if it is not decided. Enter 0 if the duty is unpaid.
-      </PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {rows ? (
         <form onSubmit={submit}>

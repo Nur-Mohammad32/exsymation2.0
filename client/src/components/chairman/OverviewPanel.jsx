@@ -67,13 +67,7 @@ export default function OverviewPanel() {
           value={activeBatches}
           hint={`${data.batches.length} in total`}
         />
-        <StatCard
-          to="/chairman/committees"
-          icon="badge"
-          label="Active committees"
-          value={activeCommittees.length}
-          hint="Create or edit committees"
-        />
+        <StatCard to="/chairman/committees" icon="badge" label="Active committees" value={activeCommittees.length} />
       </div>
 
       <div className="grid items-start gap-x-6 lg:grid-cols-2">

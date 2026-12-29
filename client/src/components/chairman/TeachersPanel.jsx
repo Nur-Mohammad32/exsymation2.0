@@ -10,7 +10,6 @@ import {
   EmptyNote,
   ErrorBanner,
   Loading,
-  PageIntro,
   SearchInput,
   Section,
   formatDate,
@@ -160,7 +159,6 @@ export default function TeachersPanel() {
 
   return (
     <div>
-      <PageIntro>Review teaching staff, current committee work, and examination duties.</PageIntro>
       <div className="mb-4 flex flex-wrap gap-3">
         <SearchInput label="Search by name or email" value={query} onChange={setQuery} />
         <div className="w-full sm:w-44">

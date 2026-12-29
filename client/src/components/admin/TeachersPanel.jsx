@@ -10,7 +10,7 @@ import {
   Icon,
   Loading,
   Modal,
-  PageIntro,
+  PageAction,
   dangerGhostButtonClass,
   ghostButtonClass,
   inputClass,
@@ -155,16 +155,12 @@ export default function TeachersPanel() {
 
   return (
     <div>
-      <PageIntro
-        action={
-          <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
-            <Icon name="plus" />
-            Create teacher profile
-          </button>
-        }
-      >
-        Teachers with an active account. Each one signs in with the email shown here.
-      </PageIntro>
+      <PageAction>
+        <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+          <Icon name="plus" />
+          Create teacher profile
+        </button>
+      </PageAction>
 
       <ErrorBanner>{error}</ErrorBanner>
 
@@ -176,7 +172,7 @@ export default function TeachersPanel() {
           columns={columns}
           rows={teachers}
           rowKey={(row) => row.id}
-          empty="No teachers yet. Create the first teacher profile."
+          empty="No teachers yet."
           searchLabel="Search by name, email or phone"
           searchText={(row) => `${row.name} ${row.nameBangla || ""} ${row.email} ${row.phone || ""}`}
         />
@@ -261,7 +257,7 @@ function EditTeacherModal({ teacher, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={`Edit ${teacher.name}`} subtitle="These are printed on the teacher's bill." onClose={onClose}>
+    <Modal title={`Edit ${teacher.name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <BillDetails values={details} onChange={setDetails} />
         <ErrorBanner>{error}</ErrorBanner>
@@ -322,11 +318,7 @@ function CreateTeacherModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal
-      title="Create teacher profile"
-      subtitle="The teacher must change this password on first sign in."
-      onClose={onClose}
-    >
+    <Modal title="Create teacher profile" onClose={onClose}>
       <form onSubmit={onSubmit} noValidate>
         <Field id="t-name" label="Name" required>
           <input
@@ -345,7 +337,7 @@ function CreateTeacherModal({ onClose, onCreated }) {
           <input
             id="t-email"
             type="email"
-            placeholder="name@university.edu"
+            placeholder="Email address"
             autoComplete="off"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -364,13 +356,12 @@ function CreateTeacherModal({ onClose, onCreated }) {
             className={inputClass}
           />
         </Field>
-        <Field id="t-pass" label="Temporary password" required hint="At least 8 characters. Give it to the teacher.">
+        <Field id="t-pass" label="Temporary password" required>
           <input
             id="t-pass"
             type="text"
             placeholder="Temporary password"
             autoComplete="off"
-            aria-describedby="t-pass-hint"
             value={tempPassword}
             onChange={(e) => setTempPassword(e.target.value)}
             required

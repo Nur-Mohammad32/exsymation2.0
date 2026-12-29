@@ -27,17 +27,16 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthPage
-      title="Forgot password"
-      intro={done ? "If the email exists, a reset link was sent." : "Enter your university email."}
-    >
-      {!done && (
+    <AuthPage title="Forgot password">
+      {done ? (
+        <p className="text-[15px] text-muted">If the email exists, a reset link was sent.</p>
+      ) : (
         <form onSubmit={onSubmit} noValidate>
           <Field id="email" label="Email" required>
             <input
               id="email"
               type="email"
-              placeholder="name@university.edu"
+              placeholder="Enter your email"
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

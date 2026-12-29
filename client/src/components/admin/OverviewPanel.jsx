@@ -6,21 +6,19 @@ import StatCard from "../StatCard.jsx";
 import { ErrorBanner, Icon, Loading, Section, Warning, linkClass, serverError } from "../ui/index.jsx";
 
 const TASKS = [
-  { to: "/admin/teachers", icon: "users", label: "Create a teacher profile", note: "Give a new teacher an account." },
-  { to: "/admin/batches", icon: "layers", label: "Create a batch", note: "Add a new session of students." },
-  { to: "/admin/courses", icon: "book", label: "Set the courses of a semester", note: "Add or remove courses." },
+  { to: "/admin/teachers", icon: "users", label: "Create a teacher profile" },
+  { to: "/admin/batches", icon: "layers", label: "Create a batch" },
+  { to: "/admin/courses", icon: "book", label: "Set the courses of a semester" },
   {
     to: "/admin/course-teachers",
     icon: "clipboard",
     label: "Assign course teachers",
-    note: "The course teacher becomes the First Examiner.",
   },
-  { to: "/admin/rates", icon: "money", label: "Set payment rates", note: "What each examination duty pays." },
+  { to: "/admin/rates", icon: "money", label: "Set payment rates" },
   {
     to: "/admin/chairman",
     icon: "badge",
     label: "Change the Department Chairman",
-    note: "Hand the role to another teacher.",
   },
 ];
 
@@ -66,7 +64,7 @@ export default function OverviewPanel() {
         <>
           {!data.chairman && (
             <Warning>
-              No Department Chairman is set, so nobody can create exam committees.{" "}
+              No Department Chairman is set.{" "}
               <Link to="/admin/chairman" className="font-semibold underline">
                 Choose a chairman
               </Link>
@@ -74,8 +72,7 @@ export default function OverviewPanel() {
           )}
           {data.ratesMissing > 0 && (
             <Warning>
-              {data.ratesMissing} payment {data.ratesMissing === 1 ? "rate is" : "rates are"} not set, so some bills are
-              incomplete.{" "}
+              {data.ratesMissing} payment {data.ratesMissing === 1 ? "rate is" : "rates are"} not set.{" "}
               <Link to="/admin/rates" className="font-semibold underline">
                 Set payment rates
               </Link>
@@ -109,7 +106,6 @@ export default function OverviewPanel() {
                 <Link to={task.to} className={`${linkClass} text-[15px]`}>
                   {task.label}
                 </Link>
-                <span className="block text-sm text-muted">{task.note}</span>
               </span>
             </li>
           ))}

@@ -12,7 +12,6 @@ import {
   Loading,
   Modal,
   Notice,
-  PageIntro,
   ghostButtonClass,
   inputClass,
   labelClass,
@@ -114,9 +113,6 @@ export default function CourseTeachersPanel() {
 
   return (
     <div>
-      <PageIntro>
-        Record who teaches each course. That teacher is the First Examiner in the batch&apos;s examination.
-      </PageIntro>
       <div className="mb-6 grid max-w-xl gap-4 sm:grid-cols-2">
         <Field id="ct-batch" label="Batch" required className="">
           <select id="ct-batch" value={batch} onChange={chooseBatch} className={inputClass}>
@@ -146,7 +142,7 @@ export default function CourseTeachersPanel() {
 
       <ErrorBanner>{error}</ErrorBanner>
       <Notice>{notice}</Notice>
-      {!batch && <EmptyNote>Select a batch to see its courses.</EmptyNote>}
+      {!batch && <EmptyNote>No batch selected.</EmptyNote>}
       {batch && !rows && !error && <Loading>Loading courses…</Loading>}
       {rows && (
         <DataTable
@@ -155,7 +151,7 @@ export default function CourseTeachersPanel() {
           rows={rows}
           rowKey={(row) => row.course._id}
           pageSize={15}
-          empty="No courses are listed for this semester. Add them under Courses."
+          empty="No courses are listed for this semester."
         />
       )}
       {editing && (

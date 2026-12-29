@@ -73,7 +73,7 @@ export default function PasswordDialog({
           name={danger ? "alert" : "info"}
           className={`mt-0.5 h-6 w-6 ${danger ? "text-danger-ink" : "text-accent-ink"}`}
         />
-        <p className="text-[15px] text-muted">{note} Enter your admin password to confirm.</p>
+        <p className="text-[15px] text-muted">{note}</p>
       </div>
       <form onSubmit={onSubmit} noValidate>
         {!storedUsername && (

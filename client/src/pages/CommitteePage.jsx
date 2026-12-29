@@ -85,13 +85,7 @@ export default function CommitteePage() {
           items={views.map((item) => ({ to: `${base}/${group.key}/${item.key}`, label: item.label }))}
         />
       )}
-      {!canManageExam && (
-        <Message>
-          {committee.status === "active"
-            ? "You can view this committee. Only its chairman can make changes."
-            : "This committee is closed. Its assignments and routines are read-only."}
-        </Message>
-      )}
+      {!canManageExam && <Message>{committee.status === "active" ? "View only" : "This committee is closed."}</Message>}
       <Panel key={`${committee._id}-${group.key}`} view={view?.key} committee={committee} onChanged={loadCommittees} />
     </>
   );

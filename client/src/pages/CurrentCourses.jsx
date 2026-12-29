@@ -1,6 +1,6 @@
 import useMine from "../components/useMine.js";
 import DataTable from "../components/ui/Table.jsx";
-import { EmptyNote, ErrorBanner, Loading, PageIntro, Section } from "../components/ui/index.jsx";
+import { EmptyNote, ErrorBanner, Loading, Section } from "../components/ui/index.jsx";
 import { academicLevel } from "../components/chairman/semesterTerms.js";
 
 const COLUMNS = [
@@ -21,12 +21,9 @@ export default function CurrentCourses() {
 
   return (
     <div>
-      <PageIntro>The courses you teach now. The admin assigns them, and you are also their First Examiner.</PageIntro>
       <ErrorBanner>{error}</ErrorBanner>
       {loading && <Loading>Loading your courses…</Loading>}
-      {data?.count === 0 && (
-        <EmptyNote>No course is assigned to you right now. Earlier ones are under Teaching history.</EmptyNote>
-      )}
+      {data?.count === 0 && <EmptyNote>No course is assigned to you right now.</EmptyNote>}
       {data?.sessions.map((row) => (
         <Section key={row.id} title={`Session ${row.session} – Batch ${row.batch}`} count={row.courses.length}>
           <p className="mb-3 text-sm text-muted">
